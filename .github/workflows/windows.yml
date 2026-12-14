@@ -46,8 +46,14 @@ jobs:
           name: IPTVPlayer-portable
           path: dist/IPTVPlayer
 
+      # Every build of main becomes a release, so the newest .exe is always on
+      # the Releases page.
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v0.1.{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('Build {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
           files: IPTVPlayer-portable.zip

@@ -33,9 +33,8 @@ All four planned steps are done: sources, live TV window, EPG, portable build.
 `cargo test` runs the parser, EPG and fake-panel tests.
 
 ## Automatic builds
-Every push to `main` builds the Windows version on GitHub (Actions tab, artifact
-"IPTVPlayer-portable"). Pushing a tag like `v0.2.0` also publishes a Release with
-`IPTVPlayer-portable.zip`.
+Every push to `main` builds and tests the Windows version on GitHub and publishes
+it on the Releases page as `IPTVPlayer-portable.zip`.
 
 ## Build the portable folder from Linux
 ```
