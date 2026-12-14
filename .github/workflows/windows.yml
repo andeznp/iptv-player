@@ -1,0 +1,53 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  MPV_URL: https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-20261108-git-55d3feb45c.7z/download
+  MPV_SHA256: 7c147cb7ceaba717414e782ef4398de728f679db6e86daaa8aeb175670cb7994
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build (MSVC, release)
+        run: cargo build --release --locked
+
+      - name: Package portable folder
+        shell: pwsh
+        run: |
+          $out = "dist/IPTVPlayer"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item target/release/iptv-player.exe "$out/IPTVPlayer.exe"
+          Invoke-WebRequest -Uri $env:MPV_URL -OutFile mpv-dev.7z -UserAgent "Wget"
+          $hash = (Get-FileHash mpv-dev.7z -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:MPV_SHA256) { throw "libmpv archive checksum mismatch: $hash" }
+          7z e -y mpv-dev.7z libmpv-2.dll "-o$out" | Out-Null
+          Copy-Item packaging/README.txt "$out/README.txt"
+          Compress-Archive -Path $out -DestinationPath IPTVPlayer-portable.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IPTVPlayer-portable
+          path: dist/IPTVPlayer
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: IPTVPlayer-portable.zip
