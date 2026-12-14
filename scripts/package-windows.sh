@@ -25,5 +25,6 @@ echo "$MPV_SHA256  $WORK/dl/mpv-dev.7z" | sha256sum -c --quiet
 cp "$WORK/x/libmpv-2.dll" "$OUT/"
 
 cp packaging/README.txt "$OUT/README.txt"
+cp packaging/LICENSE.txt "$OUT/LICENSE.txt"
 (cd "$OUT" && sha256sum IPTVPlayer.exe libmpv-2.dll > SHA256SUMS.txt)
 echo "Portable folder ready: $OUT"

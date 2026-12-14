@@ -39,6 +39,7 @@ jobs:
           if ($hash -ne $env:MPV_SHA256) { throw "libmpv archive checksum mismatch: $hash" }
           7z e -y mpv-dev.7z libmpv-2.dll "-o$out" | Out-Null
           Copy-Item packaging/README.txt "$out/README.txt"
+          Copy-Item packaging/LICENSE.txt "$out/LICENSE.txt"
           Compress-Archive -Path $out -DestinationPath IPTVPlayer-portable.zip -Force
 
       - uses: actions/upload-artifact@v4
