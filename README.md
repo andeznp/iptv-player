@@ -48,3 +48,7 @@ scripts/package-windows.sh
 - `IPTV_MPV_OPTS="key=value ..."` passes extra mpv options, e.g. `hwdec=no`.
 
 Your login is never stored in the code; you enter it in the "+ Add" dialog.
+
+## License
+GPL-3.0-or-later (see `LICENSE`). The portable build bundles libmpv (https://mpv.io),
+which is also GPL-licensed; its source is at https://github.com/mpv-player/mpv.
