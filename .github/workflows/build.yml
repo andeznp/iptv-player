@@ -47,17 +47,17 @@ jobs:
           path: IPTVPlayer-portable.zip
 
   macos:
-    # Two Mac builds: Apple Silicon, plus an Intel one as a fallback (it also
-    # runs on Apple Silicon through Rosetta). GitHub's Apple Silicon machines
-    # are sometimes unavailable, so neither one blocks the release.
+    # Apple Silicon, built on two macOS versions because GitHub's Mac
+    # machines are often unavailable: whichever finishes goes in the release.
+    # (Homebrew has no ready-made Intel libraries any more, so no Intel build.)
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15          # Apple Silicon
+          - runner: macos-15          # runs on macOS 15 Sequoia and newer
             asset: IPTVPlayer-macOS.zip
-          - runner: macos-15-intel    # Intel
-            asset: IPTVPlayer-macOS-Intel.zip
+          - runner: macos-26          # runs on macOS 26 Tahoe and newer
+            asset: IPTVPlayer-macOS26.zip
     runs-on: ${{ matrix.runner }}
     continue-on-error: true
     timeout-minutes: 60
@@ -125,4 +125,4 @@ jobs:
           files: |
             out/IPTVPlayer-portable.zip
             out/IPTVPlayer-macOS.zip
-            out/IPTVPlayer-macOS-Intel.zip
+            out/IPTVPlayer-macOS26.zip

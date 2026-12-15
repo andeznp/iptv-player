@@ -35,7 +35,7 @@ All four planned steps are done: sources, live TV window, EPG, portable build.
 ## Automatic builds
 Every push to `main` builds and tests the Windows and Mac versions on GitHub and
 publishes them on the Releases page: `IPTVPlayer-portable.zip` (Windows) and
-`IPTVPlayer-macOS.zip` (Apple Silicon Mac) and `IPTVPlayer-macOS-Intel.zip` (Intel Mac, also runs on Apple Silicon); see `packaging/README-macOS.txt`.
+`IPTVPlayer-macOS.zip` / `IPTVPlayer-macOS26.zip` (Apple Silicon Mac, macOS 15+ / 26+); see `packaging/README-macOS.txt`.
 
 ## Build on a Mac
 ```

@@ -1,11 +1,10 @@
 IPTV Player for Mac
 ===================
 
-IPTVPlayer-macOS.zip is for Apple Silicon Macs (M1 or newer).
-IPTVPlayer-macOS-Intel.zip is for Intel Macs; it also runs on Apple Silicon
-(macOS offers to install Rosetta the first time).
-Each needs the macOS version it was built on or newer (see the release notes;
-at least macOS 15 Sequoia).
+For Apple Silicon Macs (M1 or newer).
+IPTVPlayer-macOS.zip needs macOS 15 Sequoia or newer.
+IPTVPlayer-macOS26.zip needs macOS 26 Tahoe or newer (same app, built on the
+newer system; use it if it's the only one in the release).
 
 Install: drag IPTVPlayer.app into your Applications folder.
 
