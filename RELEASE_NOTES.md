@@ -8,6 +8,7 @@ A simple player for your IPTV subscription: Xtream Codes logins and M3U playlist
 |---|---|
 | `IPTVPlayer-portable.zip` | **Windows 10/11** (64-bit) |
 | `IPTVPlayer-macOS.zip` | **Mac with Apple Silicon** (M1 or newer). Works on the macOS version it was built on or newer; see the note in the release. |
+| `IPTVPlayer-android.apk` | **Android phones and tablets** (Android 7.0 or newer) |
 
 ### What it does
 - **Xtream Codes and M3U**: paste your server addresses (one per line), username and password, or an M3U link or file. If one server is down, it tries the next.
@@ -28,7 +29,15 @@ A simple player for your IPTV subscription: Xtream Codes logins and M3U playlist
 2. The first time, macOS blocks it because it isn't notarized: open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 3. After an update, if macOS asks to use your Keychain item, click **Always Allow**.
 
-### Keys
+**Android**
+1. Open this page on your phone and tap `IPTVPlayer-android.apk` to download it.
+2. Open the downloaded file. The first time, Android asks to allow installing apps from your browser (or Files app): turn on **Allow from this source**, go back, and tap **Install**.
+3. If Play Protect warns about an unknown app, tap **More details → Install anyway** (the app isn't from the Play Store).
+4. Updating: install the newer APK the same way. Your playlists, favourites and saved login are kept.
+
+On Android: swipe up/down on the video (or use the arrows) to change channel, tap the video for the controls, long-press a channel for its schedule, and press Home while watching for picture-in-picture. The password is encrypted with the phone's Android Keystore.
+
+### Keys (Windows and Mac)
 | Key | Action |
 |---|---|
 | ↑ / ↓ | previous / next channel |
