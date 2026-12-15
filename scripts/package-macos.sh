@@ -28,7 +28,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>${MIN_MACOS}</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+  <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+  <key>NSLocalNetworkUsageDescription</key><string>IPTV Player connects to playlist and stream servers, which can be on your local network.</string>
 </dict>
 </plist>
 PLIST
@@ -37,18 +38,25 @@ PLIST
 cp "$BREW/lib/libmpv.2.dylib" "$FW/"
 chmod u+w "$FW/libmpv.2.dylib"
 install_name_tool -id "@loader_path/libmpv.2.dylib" "$FW/libmpv.2.dylib"
-dylibbundler -of -b -x "$FW/libmpv.2.dylib" -d "$FW" -p "@loader_path/" -s "$BREW/lib" </dev/null
+# If it can't find a library it asks on stdin; answer "quit" so CI fails instead of hanging.
+yes quit | dylibbundler -of -b -x "$FW/libmpv.2.dylib" -d "$FW" -p "@loader_path/" -s "$BREW/lib"
 
 # Nothing may still point into Homebrew.
-if otool -L "$FW"/*.dylib | grep -E "$BREW|/usr/local/(opt|Cellar)"; then
-  echo "error: bundled libraries still reference Homebrew paths" >&2
+if otool -L "$FW"/* | grep -E "$BREW|/usr/local/(opt|Cellar)|@rpath/"; then
+  echo "error: bundled libraries still reference Homebrew or @rpath paths" >&2
+  exit 1
+fi
+if otool -l "$FW"/* | grep -A2 LC_RPATH | grep -E "path (/opt|/usr/local)"; then
+  echo "error: bundled libraries still search Homebrew folders" >&2
   exit 1
 fi
 
 cp packaging/README-macOS.txt "$APP/../README.txt"
 cp LICENSE "$APP/../LICENSE.txt"
-codesign --force --deep --sign - "$APP"     # ad-hoc signature (required on Apple Silicon)
+# Ad-hoc signatures (required on Apple Silicon): each library, then the app.
+for f in "$FW"/*; do codesign --force --sign - "$f"; done
+codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
-(cd dist && ditto -c -k --keepParent IPTVPlayer.app IPTVPlayer-macOS.zip.tmp && \
+(cd dist && ditto -c -k --norsrc --keepParent IPTVPlayer.app IPTVPlayer-macOS.zip.tmp && \
   zip -q IPTVPlayer-macOS.zip.tmp README.txt LICENSE.txt && mv IPTVPlayer-macOS.zip.tmp IPTVPlayer-macOS.zip)
 echo "Done: dist/IPTVPlayer-macOS.zip (needs macOS ${MIN_MACOS} or newer)"

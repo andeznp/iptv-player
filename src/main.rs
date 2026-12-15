@@ -26,9 +26,11 @@ fn main() {
         ..Default::default()
     };
     if let Err(e) = eframe::run_native("IPTV Player", options, Box::new(|cc| Ok(Box::new(app::App::new(cc))))) {
-        let msg = format!(
-            "IPTV Player could not start: {e}\n\nIt needs OpenGL 2 or newer. Updating the graphics driver usually fixes this."
-        );
+        let msg = if cfg!(target_os = "macos") {
+            format!("IPTV Player could not start: {e}")
+        } else {
+            format!("IPTV Player could not start: {e}\n\nIt needs OpenGL 2 or newer. Updating the graphics driver usually fixes this.")
+        };
         write_crash_log(&msg);
         show_error(&msg);
         std::process::exit(1);
@@ -53,7 +55,17 @@ fn show_error(text: &str) {
     unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR) };
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn show_error(text: &str) {
+    eprintln!("{text}");
+    // Opened from Finder there is no terminal, so show a dialog.
+    let quoted = text.replace('\\', "\\\\").replace('"', "\\\"");
+    let _ = std::process::Command::new("osascript")
+        .args(["-e", &format!("display alert \"IPTV Player\" message \"{quoted}\" as critical")])
+        .status();
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn show_error(text: &str) {
     eprintln!("{text}");
 }

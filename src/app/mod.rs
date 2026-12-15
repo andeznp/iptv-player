@@ -99,6 +99,8 @@ pub struct App {
     dialog: Option<SourceDialog>,
     confirm_remove: Option<String>,
     fullscreen: bool,
+    /// When we last asked the window to change full screen (it takes a few frames).
+    fullscreen_asked: Option<Instant>,
     last_pointer_move: Instant,
     /// A channel was picked before the video renderer was ready.
     pending_start: bool,
@@ -171,6 +173,7 @@ impl App {
             dialog: None,
             confirm_remove: None,
             fullscreen: false,
+            fullscreen_asked: None,
             last_pointer_move: Instant::now(),
             pending_start: false,
             startup_resume: true,
@@ -664,8 +667,23 @@ impl App {
         }
     }
 
+    /// Follow full screen changes made outside the app (the green window
+    /// button, Ctrl+Cmd+F, window manager keys).
+    fn sync_fullscreen(&mut self, ctx: &egui::Context) {
+        if self.fullscreen_asked.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            return; // our own request is still in progress
+        }
+        if let Some(fs) = ctx.input(|i| i.viewport().fullscreen)
+            && fs != self.fullscreen
+        {
+            self.fullscreen = fs;
+            self.last_pointer_move = Instant::now();
+        }
+    }
+
     fn set_fullscreen(&mut self, ctx: &egui::Context, on: bool) {
         self.fullscreen = on;
+        self.fullscreen_asked = Some(Instant::now());
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
     }
 
@@ -1118,6 +1136,10 @@ impl App {
         if ctx.egui_wants_keyboard_input() {
             return; // typing in a text box
         }
+        // Leave Cmd/Ctrl/Alt shortcuts (Cmd+M, Cmd+F...) to the system.
+        if ctx.input(|i| i.modifiers.command || i.modifiers.ctrl || i.modifiers.alt || i.modifiers.mac_cmd) {
+            return;
+        }
         if ctx.input(|i| i.key_pressed(Key::G)) && self.loaded.is_some() {
             self.toggle_guide();
         }
@@ -1167,7 +1189,7 @@ impl App {
                 DialogResult::Save(cfg) => {
                     self.dialog = None;
                     let id = cfg.id.clone();
-                    if !settings::store_password(&cfg) && (cfg!(windows) || cfg!(target_os = "macos")) {
+                    if !self.settings.store_password(&cfg) && (cfg!(windows) || cfg!(target_os = "macos")) {
                         let store = if cfg!(windows) { "Windows Credential Manager" } else { "the macOS Keychain" };
                         self.notice = Some(format!(
                             "The password couldn't be saved in {store}, so it is kept in the settings file instead."
@@ -1244,6 +1266,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();
         self.handle_bg();
+        self.sync_fullscreen(ctx);
         if self.pending_start {
             self.start_stream();
             if self.pending_start {

@@ -47,7 +47,9 @@ jobs:
           path: IPTVPlayer-portable.zip
 
   macos:
-    runs-on: macos-latest   # Apple Silicon
+    # Apple Silicon. Pinned: Homebrew's libraries need this macOS version or newer.
+    runs-on: macos-14
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -65,12 +67,25 @@ jobs:
       - name: Package IPTVPlayer.app
         run: scripts/package-macos.sh
 
-      - name: Check the bundled libmpv loads without Homebrew
+      - name: Check the app's libmpv works with Homebrew out of the way
         run: |
-          FW=dist/IPTVPlayer.app/Contents/Frameworks
-          otool -L "$FW/libmpv.2.dylib" | head -20
-          DYLD_PRINT_LIBRARIES=1 python3 -c "import ctypes,sys; l=ctypes.CDLL(sys.argv[1]); print('libmpv api', hex(l.mpv_client_api_version()))" "$FW/libmpv.2.dylib" 2> dyld.log
-          if grep -E "$(brew --prefix)/(lib|opt|Cellar)" dyld.log; then echo "loaded Homebrew copies instead of bundled ones"; exit 1; fi
+          FW="$PWD/dist/IPTVPlayer.app/Contents/Frameworks"
+          ls -la "$FW"
+          BREW="$(brew --prefix)"
+          sudo mv "$BREW" "$BREW.off"
+          trap 'sudo mv "$BREW.off" "$BREW"' EXIT
+          /usr/bin/python3 - "$FW/libmpv.2.dylib" <<'PY'
+          import ctypes, sys
+          mpv = ctypes.CDLL(sys.argv[1])
+          mpv.mpv_create.restype = ctypes.c_void_p
+          mpv.mpv_initialize.argtypes = [ctypes.c_void_p]
+          mpv.mpv_terminate_destroy.argtypes = [ctypes.c_void_p]
+          h = mpv.mpv_create()
+          assert h, "mpv_create failed"
+          assert mpv.mpv_initialize(h) == 0, "mpv_initialize failed"
+          mpv.mpv_terminate_destroy(h)
+          print("bundled libmpv OK, api", hex(mpv.mpv_client_api_version()))
+          PY
 
       - uses: actions/upload-artifact@v4
         with:

@@ -1,4 +1,4 @@
-//! Settings saved between runs, in %APPDATA%\IPTVPlayer\settings.json.
+//! Settings saved between runs, in `data_dir()/settings.json`.
 //! Passwords go to the Windows Credential Manager or the macOS Keychain, not
 //! the JSON file.
 
@@ -28,6 +28,11 @@ pub struct Settings {
     pub user_agent: String,
     /// Play the last channel automatically at start-up.
     pub resume_last_channel: bool,
+    /// Sources whose current password is known to be in the credential
+    /// store, so `save` can leave it out of the file without asking the
+    /// store again (on macOS every read can show a Keychain prompt).
+    #[serde(skip)]
+    in_store: BTreeSet<String>,
 }
 
 impl Default for Settings {
@@ -41,6 +46,7 @@ impl Default for Settings {
             muted: false,
             user_agent: iptv_player::http::DEFAULT_USER_AGENT.to_string(),
             resume_last_channel: true,
+            in_store: BTreeSet::new(),
         }
     }
 }
@@ -108,6 +114,7 @@ impl Settings {
                 && let Some(p) = secret_store::get(&src.id)
             {
                 *password = Secret(p);
+                s.in_store.insert(src.id.clone());
             }
         }
         (s, notice)
@@ -117,10 +124,10 @@ impl Settings {
         let mut on_disk = self.clone();
         for src in &mut on_disk.sources {
             // Leave the password out of the file only when the credential
-            // store already holds exactly this password.
+            // store is known to hold it. If the store couldn't be read (a
+            // denied Keychain prompt), the password is empty here and stays so.
             if let SourceKind::Xtream { password, .. } = &mut src.kind
-                && !password.0.is_empty()
-                && secret_store::get(&src.id).as_deref() == Some(password.expose())
+                && self.in_store.contains(&src.id)
             {
                 *password = Secret::default();
             }
@@ -152,6 +159,7 @@ impl Settings {
 
     pub fn remove_source(&mut self, id: &str) {
         self.sources.retain(|s| s.id != id);
+        self.in_store.remove(id);
         secret_store::delete(id);
         let prefix = format!("{id}/");
         self.favorites.retain(|f| !f.starts_with(&prefix));
@@ -164,13 +172,19 @@ impl Settings {
 /// Save a source's password in the Credential Manager / Keychain (called when
 /// the user saves the playlist dialog). Empty passwords are never stored.
 /// Returns false when the credential store refused the password.
-pub fn store_password(src: &SourceConfig) -> bool {
-    if let SourceKind::Xtream { password, .. } = &src.kind
-        && !password.0.is_empty()
-    {
-        return secret_store::set(&src.id, password.expose());
+impl Settings {
+    pub fn store_password(&mut self, src: &SourceConfig) -> bool {
+        self.in_store.remove(&src.id);
+        if let SourceKind::Xtream { password, .. } = &src.kind
+            && !password.0.is_empty()
+        {
+            if !secret_store::set(&src.id, password.expose()) {
+                return false;
+            }
+            self.in_store.insert(src.id.clone());
+        }
+        true
     }
-    true
 }
 
 pub fn favorite_key(source_id: &str, channel_id: &str) -> String {
