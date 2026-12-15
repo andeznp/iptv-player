@@ -56,6 +56,7 @@ jobs:
           name: Build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
+          body_path: RELEASE_NOTES.md
           files: IPTVPlayer-portable.zip
 
   macos:
