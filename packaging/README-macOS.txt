@@ -1,7 +1,7 @@
 IPTV Player for Mac (Apple Silicon)
 ===================================
 
-Needs an Apple Silicon Mac (M1 or newer) with macOS 14 Sonoma or newer.
+Needs an Apple Silicon Mac (M1 or newer) with macOS 15 Sequoia or newer.
 
 Install: drag IPTVPlayer.app into your Applications folder.
 
