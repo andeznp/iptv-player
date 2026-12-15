@@ -56,7 +56,8 @@ android {
         buildConfig = true
     }
 
-    sourceSets["main"].java.srcDir("build/generated/uniffi")
+    // Made by build-rust.sh (kept out of build/ so `gradlew clean` keeps it).
+    sourceSets["main"].java.srcDir("generated/uniffi")
 
     testOptions {
         unitTests {

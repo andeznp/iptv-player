@@ -213,7 +213,7 @@ fun ScheduleSheet(
                 } else {
                     val visible = list.filter { it.stop > now }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        items(visible, key = { it.start }) { p -> ProgramItem(p, now) }
+                        items(visible.size) { i -> ProgramItem(visible[i], now) }
                     }
                 }
             }

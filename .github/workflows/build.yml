@@ -150,8 +150,9 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           cargo install cargo-ndk --locked
 
-      - name: Test the shared core
-        run: cargo test --locked -p iptv-core -p iptv-mobile
+      # Separately: together, cargo would build the core with both TLS options.
+      - name: Test the shared core (as the Android app uses it)
+        run: cargo test --locked -p iptv-mobile
 
       - name: Build the core for Android and generate its Kotlin bindings
         run: android/build-rust.sh release arm64-v8a armeabi-v7a
@@ -195,4 +196,5 @@ jobs:
           tag_name: v0.1.${{ github.run_number }}
           name: Build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
+          body_path: RELEASE_NOTES.md
           files: IPTVPlayer-android.apk

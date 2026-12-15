@@ -38,7 +38,9 @@ pub fn fetch_guide(http: &Http, dir: &Path, source_id: &str, urls: &[String], fo
             match downloaded {
                 Ok((g, b)) => {
                     // Only a guide that parsed replaces the cache.
-                    let tmp = cache.with_extension(format!("tmp{}", std::process::id()));
+                    static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let tmp = cache.with_extension(format!("tmp{}-{n}", std::process::id()));
                     if std::fs::write(&tmp, &b).is_ok() && std::fs::rename(&tmp, &cache).is_err() {
                         let _ = std::fs::remove_file(&tmp);
                     }

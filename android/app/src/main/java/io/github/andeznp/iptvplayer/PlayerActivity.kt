@@ -67,6 +67,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -107,6 +108,7 @@ class PlayerActivity : ComponentActivity() {
     private var retryJob: Job? = null
     private var attempts = 0
     private var stoppedInBackground = false
+    private var sourceId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -129,16 +131,38 @@ class PlayerActivity : ComponentActivity() {
                 PlayerScreen()
             }
         }
-        open(intent.getLongExtra(EXTRA_INDEX, -1))
+        lifecycleScope.launch {
+            // After Android restarted the app, nothing is loaded: start over from the channel list.
+            val playing = io { state.core.playlist() }?.sourceId
+            if (playing == null) {
+                startActivity(Intent(this@PlayerActivity, MainActivity::class.java))
+                close()
+                return@launch
+            }
+            sourceId = playing
+            open(intent.getLongExtra(EXTRA_INDEX, -1))
+            // Another playlist opened (from the channel list, e.g. while in
+            // picture-in-picture): channel numbers no longer match, so close.
+            state.playlist.collect { p ->
+                val id = (p as? PlaylistState.Loaded)?.info?.sourceId
+                if (p is PlaylistState.Loading || (id != null && id != sourceId)) close()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        open(intent.getLongExtra(EXTRA_INDEX, -1))
+        val raw = intent.getLongExtra(EXTRA_INDEX, -1)
+        if (raw < 0) return
+        if (stoppedInBackground) {
+            index.value = raw.toUInt() // opened when the screen shows (onStart)
+        } else {
+            open(raw)
+        }
     }
 
     private fun open(raw: Long) {
-        if (raw < 0) { finish(); return }
+        if (raw < 0) { close(); return }
         play(raw.toUInt())
     }
 
@@ -149,6 +173,7 @@ class PlayerActivity : ComponentActivity() {
         if (!keepAttempts) attempts = 0
         index.value = idx
         failed.value = null
+        updatePip()
         status.value = "Connecting…"
         // Stop first: the old connection must be closed before the new one opens.
         player.stop()
@@ -217,6 +242,7 @@ class PlayerActivity : ComponentActivity() {
         if (attempts >= MAX_ATTEMPTS) {
             status.value = null
             failed.value = reason
+            updatePip()
             return
         }
         attempts++
@@ -224,12 +250,9 @@ class PlayerActivity : ComponentActivity() {
         retryJob?.cancel()
         retryJob = lifecycleScope.launch {
             delay(1000L * attempts)
-            if (attempts == 3 && io { state.core.nextServer() }) {
-                play(idx, keepAttempts = true) // new URL on the next server
-            } else {
-                player.prepare()
-                player.play()
-            }
+            // From the third try, switch to the next server (if there is one).
+            if (attempts >= 3) io { state.core.nextServer() }
+            play(idx, keepAttempts = true) // stops, then opens a fresh connection
         }
     }
 
@@ -251,21 +274,39 @@ class PlayerActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (stoppedInBackground) {
-            stoppedInBackground = false
-            index.value?.let { play(it) }
+            // Posted, so a channel picked meanwhile (onNewIntent) is the one opened.
+            window.decorView.post {
+                if (stoppedInBackground && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    stoppedInBackground = false
+                    index.value?.let { play(it) }
+                }
+            }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Closing: free the connection now, before the next screen opens another.
+        if (isFinishing) closeStream()
     }
 
     override fun onStop() {
         super.onStop()
-        // Leaving the screen (or closing the picture-in-picture window)
-        // closes the connection so other devices can use the account.
+        // Out of sight (also: screen locked during picture-in-picture):
+        // close the connection so other devices can use the account.
+        closeStream()
+        stoppedInBackground = true
+    }
+
+    /** In picture-in-picture the player has a task of its own, which goes with it. */
+    private fun close() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode) finishAndRemoveTask() else finish()
+    }
+
+    private fun closeStream() {
         retryJob?.cancel()
         openJob?.cancel()
         player.stop()
-        stoppedInBackground = true
-        // The picture-in-picture window was closed: the player is done.
-        if (inPip.value) finish()
     }
 
     override fun onDestroy() {
@@ -288,19 +329,26 @@ class PlayerActivity : ComponentActivity() {
 
     private fun pipParams(): PictureInPictureParams {
         val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(true).setSeamlessResizeEnabled(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(failed.value == null).setSeamlessResizeEnabled(true)
         return b.build()
     }
 
     override fun onResume() {
         super.onResume()
-        // Android 12+: go to picture-in-picture by itself on Home.
+        updatePip()
+    }
+
+    /** Android 12+: go to picture-in-picture by itself on Home, unless the channel failed. */
+    private fun updatePip() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { setPictureInPictureParams(pipParams()) }
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip.value = isInPictureInPictureMode
+        // Left picture-in-picture without coming back to full screen: the
+        // window was closed, so the player is done.
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finishAndRemoveTask()
     }
 
     // ----- UI -----
@@ -371,7 +419,7 @@ class PlayerActivity : ComponentActivity() {
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = { index.value?.let { play(it) } }) { Text("Try again") }
-                        TextButton(onClick = { finish() }) { Text("Back to channels") }
+                        TextButton(onClick = { close() }) { Text("Back to channels") }
                     }
                 }
             }
@@ -387,7 +435,7 @@ class PlayerActivity : ComponentActivity() {
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = { finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                        IconButton(onClick = { close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
                         if (ch != null) Logo(ch.logo, 36)
                         Spacer(Modifier.width(12.dp))
                         Text(

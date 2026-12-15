@@ -11,7 +11,9 @@ import io.github.andeznp.iptvplayer.core.SourceInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +51,10 @@ class AppState(private val context: Context, val core: IptvCore, private val sco
     /** Bumped whenever favorites change, so lists reload. */
     private val _favoritesVersion = MutableStateFlow(0)
     val favoritesVersion: StateFlow<Int> = _favoritesVersion
+
+    /** Each star change (channel index, now favorite), for lists already on screen. */
+    private val _favoriteChanges = MutableSharedFlow<Pair<UInt, Boolean>>(extraBufferCapacity = 16)
+    val favoriteChanges: SharedFlow<Pair<UInt, Boolean>> = _favoriteChanges
 
     private val _theme = MutableStateFlow("system")
     val theme: StateFlow<String> = _theme
@@ -132,6 +138,7 @@ class AppState(private val context: Context, val core: IptvCore, private val sco
         val on = io { core.toggleFavorite(index) }
         refreshPlaylistInfo()
         _favoritesVersion.value++
+        _favoriteChanges.tryEmit(index to on)
         return on
     }
 

@@ -9,7 +9,8 @@
 mod settings;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -285,6 +286,10 @@ pub struct IptvCore {
     secrets: Arc<dyn SecretStore>,
     settings: Mutex<Settings>,
     loaded: Mutex<Option<Arc<Loaded>>>,
+    /// Bumped by every `load`; only the newest load is installed.
+    load_generation: AtomicU64,
+    /// One guide download at a time (they can be 100 MB).
+    guide_lock: Mutex<()>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -305,6 +310,8 @@ impl IptvCore {
             secrets,
             settings: Mutex::new(settings),
             loaded: Mutex::new(None),
+            load_generation: AtomicU64::new(0),
+            guide_lock: Mutex::new(()),
         })
     }
 
@@ -377,7 +384,15 @@ impl IptvCore {
                 if location.is_empty() {
                     return Err(other("Enter the playlist link."));
                 }
+                // Only web links, or files the app copied into its own storage
+                // (anything else would end up in an error message as a "path").
+                if !is_web_link(&location) && !Path::new(&location).starts_with(&self.data_dir) {
+                    return Err(other("The playlist link must start with http:// or https://."));
+                }
                 let epg_url = epg_url.map(|u| u.trim().to_string()).filter(|u| !u.is_empty());
+                if epg_url.as_deref().is_some_and(|u| !is_web_link(u)) {
+                    return Err(other("The TV guide link must start with http:// or https://."));
+                }
                 SourceKind::M3u { location, epg_url }
             }
         };
@@ -444,6 +459,7 @@ impl IptvCore {
 
     /// Log in and download the source's channel list, and make it active.
     pub fn load(&self, source_id: String) -> Result<PlaylistInfo, CoreError> {
+        let generation = self.load_generation.fetch_add(1, Ordering::SeqCst) + 1;
         let mut cfg = lock(&self.settings)
             .sources
             .iter()
@@ -471,13 +487,18 @@ impl IptvCore {
             guide: Mutex::new(None),
             short_epg: Mutex::new(HashMap::new()),
         });
+        // Another playlist was asked for while this one loaded: drop this one.
+        let mut current = lock(&self.loaded);
+        if self.load_generation.load(Ordering::SeqCst) != generation {
+            return Err(other("Another playlist was opened."));
+        }
         let info = {
             let mut s = lock(&self.settings);
             s.active_source = Some(source_id.clone());
             let _ = s.save(&self.data_dir);
             self.playlist_info(&loaded, &s)
         };
-        *lock(&self.loaded) = Some(loaded);
+        *current = Some(loaded);
         Ok(info)
     }
 
@@ -582,7 +603,18 @@ impl IptvCore {
 
     /// Download (or read from the 12-hour cache) and match the guide.
     pub fn load_guide(&self, force: bool) -> Result<GuideInfo, CoreError> {
+        let _one_at_a_time = lock(&self.guide_lock);
         let l = self.current().ok_or_else(|| other("No playlist is loaded."))?;
+        // A load that waited behind another just reads the fresh cache.
+        if lock(&l.guide).is_some() && !force {
+            let g = lock(&l.guide);
+            let m = g.as_ref().unwrap();
+            return Ok(GuideInfo {
+                matched: m.map.iter().filter(|x| x.is_some()).count() as u32,
+                channels: m.map.len() as u32,
+                programs: m.guide.program_count() as u32,
+            });
+        }
         let urls = l.guide_urls();
         if urls.is_empty() {
             return Ok(GuideInfo { matched: 0, channels: l.src.playlist.channels.len() as u32, programs: 0 });
@@ -706,6 +738,11 @@ impl IptvCore {
         lock(&l.short_epg).insert(stream_id, (Instant::now(), list.clone()));
         list
     }
+}
+
+fn is_web_link(s: &str) -> bool {
+    let l = s.to_ascii_lowercase();
+    (l.starts_with("http://") || l.starts_with("https://")) && l.len() > 8
 }
 
 fn favorite_indexes(l: &Loaded, s: &Settings) -> Vec<usize> {

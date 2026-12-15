@@ -5,3 +5,4 @@ local.properties
 /app/build/
 *.jks
 *.keystore
+/app/generated/

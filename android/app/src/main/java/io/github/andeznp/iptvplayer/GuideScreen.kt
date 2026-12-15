@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.andeznp.iptvplayer.core.ChannelInfo
@@ -139,7 +140,7 @@ fun GuideScreen(state: AppState, categoryId: String, title: String, onBack: () -
                         }
                         Box(Modifier.horizontalScroll(hScroll).width(totalWidth).fillMaxHeight()) {
                             programs[ch.index]?.forEach { p ->
-                                ProgramCell(p, start, end, now, scrolledPx = hScroll.value) { sheet = ch }
+                                ProgramCell(p, start, end, now, scrolledPx = { hScroll.value }) { sheet = ch }
                             }
                             // "Now" line.
                             Box(
@@ -165,16 +166,16 @@ fun GuideScreen(state: AppState, categoryId: String, title: String, onBack: () -
 }
 
 @Composable
-private fun ProgramCell(p: Program, start: Long, end: Long, now: Long, scrolledPx: Int, onClick: () -> Unit) {
+private fun ProgramCell(p: Program, start: Long, end: Long, now: Long, scrolledPx: () -> Int, onClick: () -> Unit) {
     val from = maxOf(p.start, start)
     val to = minOf(p.stop, end)
     if (to <= from) return
     val x: Dp = DpPerMinute * ((from - start) / 60f)
     val w: Dp = DpPerMinute * ((to - from) / 60f)
     val live = p.start <= now && now < p.stop
-    // A program that began off screen keeps its title at the visible edge.
-    val scrolled = with(LocalDensity.current) { scrolledPx.toDp() }
-    val inset = (scrolled - x).coerceIn(0.dp, (w - 48.dp).coerceAtLeast(0.dp))
+    val density = LocalDensity.current
+    val xPx = with(density) { x.roundToPx() }
+    val maxInsetPx = with(density) { (w - 60.dp).coerceAtLeast(0.dp).roundToPx() }
     val textColor = if (live) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         Modifier
@@ -188,9 +189,13 @@ private fun ProgramCell(p: Program, start: Long, end: Long, now: Long, scrolledP
             )
             .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
             .clickable(onClick = onClick)
-            .padding(start = 6.dp + inset, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
-        Text(p.title, style = MaterialTheme.typography.labelLarge, color = textColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(formatTime(p.start), style = MaterialTheme.typography.labelSmall, color = textColor.copy(alpha = 0.8f))
+        // A program that began off screen keeps its title at the visible edge
+        // (read while placing, so scrolling doesn't recompose every cell).
+        Column(Modifier.offset { IntOffset((scrolledPx() - xPx).coerceIn(0, maxInsetPx), 0) }) {
+            Text(p.title, style = MaterialTheme.typography.labelLarge, color = textColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(formatTime(p.start), style = MaterialTheme.typography.labelSmall, color = textColor.copy(alpha = 0.8f))
+        }
     }
 }

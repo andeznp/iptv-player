@@ -50,6 +50,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -317,7 +318,10 @@ private fun Categories(
 @Composable
 private fun ChannelList(state: AppState, categoryId: String, onPlay: (UInt, List<UInt>) -> Unit) {
     val favVersion by state.favoritesVersion.collectAsStateWithLifecycle()
-    val channels by produceState<List<ChannelInfo>?>(null, categoryId, favVersion) {
+    // Only the favorites list itself changes when a star is tapped; other
+    // lists (up to all channels) update the row in place.
+    val reloadKey = if (categoryId == FAVORITES_ID) favVersion else 0
+    val channels by produceState<List<ChannelInfo>?>(null, categoryId, reloadKey) {
         value = io { state.core.channels(categoryId) }
     }
     when (val list = channels) {
@@ -333,8 +337,7 @@ private fun ChannelList(state: AppState, categoryId: String, onPlay: (UInt, List
 
 @Composable
 private fun SearchResults(state: AppState, query: String, onPlay: (UInt, List<UInt>) -> Unit) {
-    val favVersion by state.favoritesVersion.collectAsStateWithLifecycle()
-    val results by produceState<List<ChannelInfo>>(emptyList(), query, favVersion) {
+    val results by produceState<List<ChannelInfo>>(emptyList(), query) {
         delay(200) // wait for typing to pause
         value = io { state.core.search(query) }
     }
@@ -350,8 +353,12 @@ private fun Channels(state: AppState, channels: List<ChannelInfo>, onPlay: (UInt
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf<ChannelInfo?>(null) }
     val indexes = remember(channels) { channels.map { it.index } }
+    // Star taps since the list was fetched.
+    val starred = remember(channels) { mutableStateMapOf<UInt, Boolean>() }
+    LaunchedEffect(channels) { state.favoriteChanges.collect { (i, on) -> starred[i] = on } }
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(channels, key = { it.index.toLong() }) { ch ->
+        items(channels, key = { it.index.toLong() }) { item ->
+            val ch = starred[item.index]?.let { item.copy(favorite = it) } ?: item
             ChannelRow(
                 channel = ch,
                 nowNext = nowNext[ch.index],

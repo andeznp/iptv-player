@@ -26,9 +26,11 @@ impl SecretStore for MemSecrets {
 fn serve(routes: impl FnOnce(&str) -> Vec<(&'static str, String)>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let routes = routes(&base);
+    let routes = Arc::new(routes(&base));
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            let routes = routes.clone();
+            std::thread::spawn(move || {
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut first = String::new();
             let _ = reader.read_line(&mut first);
@@ -39,6 +41,9 @@ fn serve(routes: impl FnOnce(&str) -> Vec<(&'static str, String)>) -> String {
                 }
             }
             let path = first.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap().to_string();
+            if path.starts_with("/slow") {
+                std::thread::sleep(std::time::Duration::from_millis(800));
+            }
             let mut out = stream;
             match routes.iter().find(|(p, _)| *p == path) {
                 Some((_, body)) => {
@@ -48,6 +53,7 @@ fn serve(routes: impl FnOnce(&str) -> Vec<(&'static str, String)>) -> String {
                     let _ = write!(out, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                 }
             }
+            });
         }
     });
     base
@@ -83,7 +89,9 @@ fn playlist(base: &str) -> String {
 
 fn setup() -> (tempfile::TempDir, Arc<MemSecrets>, Arc<IptvCore>, String) {
     let now = chrono::Utc::now().timestamp();
-    let base = serve(|base| vec![("/get.m3u", playlist(base)), ("/epg.xml", xmltv(now))]);
+    let base = serve(|base| {
+        vec![("/get.m3u", playlist(base)), ("/slow.m3u", playlist(base)), ("/epg.xml", xmltv(now))]
+    });
     let dir = tempfile::tempdir().unwrap();
     let secrets = Arc::new(MemSecrets::default());
     let core = IptvCore::new(
@@ -217,6 +225,43 @@ fn xtream_password_never_in_file_and_kept_on_edit() {
         })
         .unwrap_err();
     assert!(err.to_string().contains("password"), "{err}");
+}
+
+#[test]
+fn playlist_link_must_be_a_web_link() {
+    let (_dir, _secrets, core, _base) = setup();
+    let form = |location: &str| SourceForm {
+        id: None,
+        name: "x".into(),
+        kind: SourceFormKind::M3u { location: location.into(), epg_url: None },
+    };
+    // Without http:// it would be read as a file path, and the path (with the
+    // login in it) shown in the error.
+    let err = core.save_source(form("host:8080/get.php?username=u&password=p")).unwrap_err();
+    assert!(!err.to_string().contains("password=p"), "{err}");
+    assert!(core.save_source(form("/etc/passwd")).is_err());
+    assert!(core.save_source(form("HTTP://host/list.m3u")).is_ok());
+}
+
+#[test]
+fn only_the_newest_load_is_kept() {
+    let (_dir, _secrets, core, base) = setup();
+    let slow = core
+        .save_source(SourceForm {
+            name: "Slow".into(),
+            kind: SourceFormKind::M3u { location: format!("{base}/slow.m3u"), epg_url: None },
+            id: None,
+        })
+        .unwrap();
+    let fast = core.save_source(m3u_form(&base)).unwrap();
+    // The slow playlist is still loading when the fast one is opened.
+    let c = core.clone();
+    let t = std::thread::spawn(move || c.load(slow));
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    core.load(fast.clone()).unwrap();
+    assert!(t.join().unwrap().is_err());
+    assert_eq!(core.playlist().unwrap().source_id, fast);
+    assert_eq!(core.active_source().as_deref(), Some(fast.as_str()));
 }
 
 #[test]

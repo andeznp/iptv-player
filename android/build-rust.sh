@@ -32,7 +32,7 @@ cargo ndk "${targets[@]}" -P 24 -o "$here/app/src/main/jniLibs" build -p iptv-mo
 cargo build -p iptv-mobile --locked
 lib="$root/target/debug/libiptv_mobile.so"
 [ -f "$lib" ] || lib="$root/target/debug/libiptv_mobile.dylib"
-out="$here/app/build/generated/uniffi"
+out="$here/app/generated/uniffi"
 rm -rf "$out"
 cargo run -q -p iptv-mobile --features bindgen --bin uniffi-bindgen --locked -- \
     generate --library "$lib" --language kotlin --out-dir "$out" --no-format

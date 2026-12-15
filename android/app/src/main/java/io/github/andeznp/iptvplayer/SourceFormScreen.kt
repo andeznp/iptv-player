@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,14 +59,16 @@ fun SourceFormScreen(state: AppState, sourceId: String?, onDone: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var servers by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var hls by rememberSaveable { mutableStateOf(false) }
-    var location by rememberSaveable { mutableStateOf("") }
-    var epgUrl by rememberSaveable { mutableStateOf("") }
-    var loaded by rememberSaveable { mutableStateOf(sourceId == null) }
+    var location by remember { mutableStateOf("") }
+    var epgUrl by remember { mutableStateOf("") }
+    // Links and the password are not kept in saved screen state (it outlives the
+    // process); MainActivity handles rotation itself, so plain remember is enough.
+    var loaded by remember { mutableStateOf(sourceId == null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var saving by rememberSaveable { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val editing = sourceId != null
 
