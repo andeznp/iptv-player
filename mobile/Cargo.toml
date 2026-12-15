@@ -1,0 +1,31 @@
+[package]
+name = "iptv-mobile"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "The shared core for the Android (and later iOS) app, exposed through UniFFI."
+
+[lib]
+# cdylib: Android's .so; staticlib: for the iOS framework later.
+crate-type = ["cdylib", "staticlib", "lib"]
+name = "iptv_mobile"
+
+[[bin]]
+# Generates the Kotlin (and later Swift) bindings from the built library.
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+iptv-core = { path = "../core", default-features = false, features = ["rustls"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+uniffi = "0.33"
+
+[dev-dependencies]
+tempfile = "3"

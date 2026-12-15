@@ -365,6 +365,8 @@ impl XtreamClient {
             })
             .collect();
         out.sort_by_key(|e| e.start);
+        // Panels sometimes list a program twice.
+        out.dedup_by_key(|e| e.start);
         Ok(out)
     }
 }

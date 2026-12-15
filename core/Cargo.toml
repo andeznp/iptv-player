@@ -1,0 +1,28 @@
+[package]
+name = "iptv-core"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Provider logic shared by the desktop and mobile apps: Xtream, M3U, XMLTV guide, HTTP."
+
+[features]
+default = ["native-tls"]
+# Desktop: the OS's TLS (Windows SChannel, macOS Security framework).
+native-tls = ["ureq/native-tls-no-default"]
+# Mobile: pure-Rust TLS with Mozilla's root certificates (no OpenSSL to cross-compile).
+rustls = ["ureq/rustls-no-provider", "ureq/rustls-webpki-roots", "dep:rustls"]
+
+[dependencies]
+base64 = "0.23.1"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+encoding_rs = "0.8.44"
+flate2 = "1.1.11"
+percent-encoding = "2.3.2"
+quick-xml = "0.42.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+unicode-normalization = "0.1.26"
+ureq = { version = "3.6.0", default-features = false, features = ["json", "gzip"] }
+url = "2.5.9"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }

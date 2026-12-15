@@ -1,4 +1,4 @@
-# IPTV Player (Rust, Windows and Mac)
+# IPTV Player (Windows, Mac and Android)
 
 Personal IPTV player for Xtream Codes accounts and M3U playlists, with a TV guide (EPG).
 All four planned steps are done: sources, live TV window, EPG, portable build.
@@ -16,8 +16,12 @@ All four planned steps are done: sources, live TV window, EPG, portable build.
 - Password kept in Windows Credential Manager or the macOS Keychain, never in logs or error messages.
 
 ## Layout
-- `src/sources/` Xtream client and M3U parser
-- `src/epg.rs` XMLTV parser and guide lookups
+- `core/` shared provider logic (crate `iptv-core`), used by every version:
+  `core/src/sources/` Xtream client and M3U parser, `core/src/epg.rs` XMLTV parser
+  and guide lookups, `core/src/epg_cache.rs` guide download cache, `core/src/http.rs`
+- `mobile/` the core for the phone apps (crate `iptv-mobile`), exposed to Kotlin (and
+  later Swift) through [UniFFI](https://github.com/mozilla/uniffi-rs)
+- `android/` the Android app (Kotlin, Jetpack Compose, Media3 ExoPlayer)
 - `src/player/` libmpv binding (loaded at run time) and the player thread
 - `src/app/` the egui window, settings, add/edit dialog, guide grid
 - `examples/probe.rs`, `examples/epg_probe.rs` command-line checks
@@ -34,8 +38,24 @@ All four planned steps are done: sources, live TV window, EPG, portable build.
 
 ## Automatic builds
 Every push to `main` builds and tests the Windows and Mac versions on GitHub and
-publishes them on the Releases page: `IPTVPlayer-portable.zip` (Windows) and
+publishes them on the Releases page: `IPTVPlayer-portable.zip` (Windows), `IPTVPlayer-android.apk` and
 `IPTVPlayer-macOS.zip` / `IPTVPlayer-macOS26.zip` (Apple Silicon Mac, macOS 15+ / 26+); see `packaging/README-macOS.txt`.
+
+## Build the Android app
+Needs Rust, JDK 17+, the Android SDK (platform 36) and NDK, and cargo-ndk:
+```
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+export ANDROID_HOME=~/Android/Sdk
+android/build-rust.sh            # Rust core for Android + Kotlin bindings
+cd android && ./gradlew assembleDebug testDebugUnitTest
+```
+The tests walk through the app in a simulated phone (Robolectric) against a fake
+provider and save screenshots to `android/app/build/screenshots/`.
+
+Release APKs are signed in CI with the key in the repository secrets
+`ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` (never in the repository).
+Every update must be signed with the same key, or Android refuses to install it over the old one.
 
 ## Build on a Mac
 ```
