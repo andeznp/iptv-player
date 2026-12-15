@@ -47,8 +47,19 @@ jobs:
           path: IPTVPlayer-portable.zip
 
   macos:
-    # Apple Silicon. Pinned: Homebrew's libraries need this macOS version or newer.
-    runs-on: macos-15
+    # Two Mac builds: Apple Silicon, plus an Intel one as a fallback (it also
+    # runs on Apple Silicon through Rosetta). GitHub's Apple Silicon machines
+    # are sometimes unavailable, so neither one blocks the release.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15          # Apple Silicon
+            asset: IPTVPlayer-macOS.zip
+          - runner: macos-15-intel    # Intel
+            asset: IPTVPlayer-macOS-Intel.zip
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -61,11 +72,13 @@ jobs:
       - name: Test
         run: cargo test --locked
 
-      - name: Build (aarch64-apple-darwin, release)
+      - name: Build (release)
         run: cargo build --release --locked
 
       - name: Package IPTVPlayer.app
-        run: scripts/package-macos.sh
+        run: |
+          scripts/package-macos.sh
+          mv dist/IPTVPlayer-macOS.zip "dist/${{ matrix.asset }}"
 
       - name: Check the app's libmpv works with Homebrew out of the way
         run: |
@@ -89,12 +102,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
-          path: dist/IPTVPlayer-macOS.zip
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
 
   # Every build of main becomes a release with both downloads.
   release:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.windows.result == 'success'
     needs: [windows, macos]
     runs-on: ubuntu-latest
     steps:
@@ -108,6 +121,8 @@ jobs:
           name: Build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
+          fail_on_unmatched_files: false
           files: |
             out/IPTVPlayer-portable.zip
             out/IPTVPlayer-macOS.zip
+            out/IPTVPlayer-macOS-Intel.zip
