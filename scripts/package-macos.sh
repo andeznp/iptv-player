@@ -43,7 +43,10 @@ cp "$BREW/lib/libmpv.2.dylib" "$FW/"
 chmod u+w "$FW/libmpv.2.dylib"
 install_name_tool -id "@loader_path/libmpv.2.dylib" "$FW/libmpv.2.dylib"
 # If it can't find a library it asks on stdin; answer "quit" so CI fails instead of hanging.
-yes quit | dylibbundler -of -b -x "$FW/libmpv.2.dylib" -d "$FW" -p "@loader_path/" -s "$BREW/lib"
+# (Fed from a file, not "yes |": with pipefail, yes's broken pipe would end the script.)
+printf 'quit\n%.0s' $(seq 1 100) > "$FW/.answers"
+dylibbundler -of -b -x "$FW/libmpv.2.dylib" -d "$FW" -p "@loader_path/" -s "$BREW/lib" < "$FW/.answers"
+rm -f "$FW/.answers"
 
 # macOS 15.4+ refuses a library that lists the same LC_RPATH twice, which
 # dylibbundler can leave behind. Keep one copy of each.
@@ -54,6 +57,14 @@ for f in "$FW"/*; do
       n=$((n - 1))
     done
   done
+done
+# dylibbundler turns libmpv's /usr/lib/swift search path into @loader_path/;
+# the Swift runtime lives in the system, so put that path back.
+for f in "$FW"/*; do
+  deps="$(otool -L "$f")"; cmds="$(otool -l "$f")"   # (no "| grep -q": it breaks pipefail)
+  if [[ "$deps" == *"@rpath/libswift"* && "$cmds" != *"path /usr/lib/swift "* ]]; then
+    install_name_tool -add_rpath /usr/lib/swift "$f"
+  fi
 done
 if otool -l "$FW"/* | awk '/:$/ && !/^Load command/{file=$0} /cmd LC_RPATH/{getline; getline; print file, $2}' | sort | uniq -d | grep .; then
   echo "error: duplicate LC_RPATH entries remain" >&2
@@ -67,7 +78,7 @@ if otool -L "$FW"/* | grep -E "$BREW|/usr/local/(opt|Cellar)"; then
   exit 1
 fi
 missing=0
-for ref in $(otool -L "$FW"/* | awk '/^\t/{print $1}' | grep -E '^@(rpath|loader_path)/' | sort -u); do
+for ref in $(otool -L "$FW"/* | awk '/^\t/{print $1}' | grep -E '^@(rpath|loader_path)/' | grep -v '^@rpath/libswift' | sort -u); do
   name="${ref#*/}"
   if [ ! -e "$FW/$name" ]; then
     echo "error: $ref is not in the bundle" >&2
