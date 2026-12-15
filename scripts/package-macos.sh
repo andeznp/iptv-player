@@ -11,6 +11,8 @@ BREW="$(brew --prefix)"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 MIN_MACOS="$(sw_vers -productVersion | cut -d. -f1).0"   # Homebrew libraries need this macOS or newer
 
+# If any step fails, don't leave a half-built app behind.
+trap 'echo "Packaging failed; see the error above." >&2; rm -rf dist' EXIT
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$FW" "$APP/Contents/Resources"
 cp target/release/iptv-player "$APP/Contents/MacOS/IPTVPlayer"
 cp assets/IPTVPlayer.icns "$APP/Contents/Resources/IPTVPlayer.icns"
@@ -58,11 +60,21 @@ if otool -l "$FW"/* | awk '/:$/ && !/^Load command/{file=$0} /cmd LC_RPATH/{getl
   exit 1
 fi
 
-# Nothing may still point into Homebrew.
-if otool -L "$FW"/* | grep -E "$BREW|/usr/local/(opt|Cellar)|@rpath/"; then
-  echo "error: bundled libraries still reference Homebrew or @rpath paths" >&2
+# Nothing may still point into Homebrew, and every @rpath/@loader_path
+# library must be inside the bundle.
+if otool -L "$FW"/* | grep -E "$BREW|/usr/local/(opt|Cellar)"; then
+  echo "error: bundled libraries still reference Homebrew paths" >&2
   exit 1
 fi
+missing=0
+for ref in $(otool -L "$FW"/* | awk '/^\t/{print $1}' | grep -E '^@(rpath|loader_path)/' | sort -u); do
+  name="${ref#*/}"
+  if [ ! -e "$FW/$name" ]; then
+    echo "error: $ref is not in the bundle" >&2
+    missing=1
+  fi
+done
+[ "$missing" = 0 ] || exit 1
 if otool -l "$FW"/* | grep -A2 LC_RPATH | grep -E "path (/opt|/usr/local)"; then
   echo "error: bundled libraries still search Homebrew folders" >&2
   exit 1
@@ -74,6 +86,7 @@ cp LICENSE "$APP/../LICENSE.txt"
 for f in "$FW"/*; do codesign --force --sign - "$f"; done
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
-(cd dist && ditto -c -k --norsrc --keepParent IPTVPlayer.app IPTVPlayer-macOS.zip.tmp && \
-  zip -q IPTVPlayer-macOS.zip.tmp README.txt LICENSE.txt && mv IPTVPlayer-macOS.zip.tmp IPTVPlayer-macOS.zip)
+(cd dist && ditto -c -k --norsrc --keepParent IPTVPlayer.app IPTVPlayer-macOS.zip && \
+  zip -q IPTVPlayer-macOS.zip README.txt LICENSE.txt)
+trap - EXIT
 echo "Done: dist/IPTVPlayer-macOS.zip (needs macOS ${MIN_MACOS} or newer)"
