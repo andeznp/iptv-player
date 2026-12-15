@@ -43,6 +43,21 @@ install_name_tool -id "@loader_path/libmpv.2.dylib" "$FW/libmpv.2.dylib"
 # If it can't find a library it asks on stdin; answer "quit" so CI fails instead of hanging.
 yes quit | dylibbundler -of -b -x "$FW/libmpv.2.dylib" -d "$FW" -p "@loader_path/" -s "$BREW/lib"
 
+# macOS 15.4+ refuses a library that lists the same LC_RPATH twice, which
+# dylibbundler can leave behind. Keep one copy of each.
+for f in "$FW"/*; do
+  otool -l "$f" | awk '/cmd LC_RPATH/{getline; getline; print $2}' | sort | uniq -c | while read -r n p; do
+    while [ "$n" -gt 1 ]; do
+      install_name_tool -delete_rpath "$p" "$f"
+      n=$((n - 1))
+    done
+  done
+done
+if otool -l "$FW"/* | awk '/:$/ && !/^Load command/{file=$0} /cmd LC_RPATH/{getline; getline; print file, $2}' | sort | uniq -d | grep .; then
+  echo "error: duplicate LC_RPATH entries remain" >&2
+  exit 1
+fi
+
 # Nothing may still point into Homebrew.
 if otool -L "$FW"/* | grep -E "$BREW|/usr/local/(opt|Cellar)|@rpath/"; then
   echo "error: bundled libraries still reference Homebrew or @rpath paths" >&2
