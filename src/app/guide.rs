@@ -2,19 +2,17 @@
 //! playlist, and the timeline grid.
 
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
 
 use chrono::{Local, TimeZone};
 use eframe::egui::{self, Color32, RichText, Sense};
 
 use iptv_player::epg::{self, Guide};
+use iptv_player::epg_cache::{self, CACHE_MAX_AGE};
 use iptv_player::http::Http;
 use iptv_player::model::{EpgEntry, Playlist};
 
 use super::settings::cache_dir;
 
-/// Guides are downloaded again when the cached copy is older than this.
-const CACHE_MAX_AGE: Duration = Duration::from_secs(12 * 3600);
 pub const GRID_ROW_HEIGHT: f32 = 34.0;
 const NAME_WIDTH: f32 = 220.0;
 const PX_PER_MINUTE: f32 = 4.0;
@@ -64,72 +62,12 @@ impl GuideState {
 /// Download (or read from cache) and parse every guide URL, merged.
 /// Runs on a background thread.
 pub fn fetch_guide(http: &Http, source_id: &str, urls: &[String], force: bool) -> Result<Guide, String> {
-    let dir = cache_dir().join("epg");
-    let _ = std::fs::create_dir_all(&dir);
-    let now = chrono::Utc::now().timestamp();
-    let mut merged = Guide::default();
-    let mut errors = Vec::new();
-    for url in urls {
-        // Named by source and URL, so an edited EPG URL never reuses another's cache.
-        let cache = dir.join(format!("{}-{:016x}.xmltv", safe_file_name(source_id), fnv1a(url.as_bytes())));
-        let fresh = std::fs::metadata(&cache)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| SystemTime::now().duration_since(t).ok())
-            .is_some_and(|age| age < CACHE_MAX_AGE);
-        let from_cache = || -> Result<Guide, String> {
-            let b = std::fs::read(&cache).map_err(|e| e.to_string())?;
-            epg::parse(&b, now).map_err(|e| e.to_string())
-        };
-        let result = if fresh && !force {
-            from_cache()
-        } else {
-            let downloaded = epg::download(http, url)
-                .map_err(|e| e.to_string())
-                .and_then(|b| epg::parse(&b, now).map(|g| (g, b)).map_err(|e| e.to_string()));
-            match downloaded {
-                Ok((g, b)) => {
-                    // Only a guide that parsed replaces the cache.
-                    let tmp = cache.with_extension(format!("tmp{}", std::process::id()));
-                    if std::fs::write(&tmp, &b).is_ok() && std::fs::rename(&tmp, &cache).is_err() {
-                        let _ = std::fs::remove_file(&tmp);
-                    }
-                    Ok(g)
-                }
-                // Offline, server down or a broken download: an old guide beats none.
-                Err(e) => from_cache().map_err(|_| e),
-            }
-        };
-        match result {
-            Ok(g) => merged.merge(g),
-            Err(e) => errors.push(e),
-        }
-    }
-    if merged.programs.is_empty() && !errors.is_empty() {
-        return Err(errors.join("; "));
-    }
-    Ok(merged)
-}
-
-/// Small stable hash for cache file names.
-fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+    epg_cache::fetch_guide(http, &cache_dir().join("epg"), source_id, urls, force)
 }
 
 /// Delete cached guides of a removed source.
 pub fn remove_cache(source_id: &str) {
-    let prefix = format!("{}-", safe_file_name(source_id));
-    if let Ok(rd) = std::fs::read_dir(cache_dir().join("epg")) {
-        for e in rd.flatten() {
-            if e.file_name().to_string_lossy().starts_with(&prefix) {
-                let _ = std::fs::remove_file(e.path());
-            }
-        }
-    }
-}
-
-fn safe_file_name(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect()
+    epg_cache::remove_cache(&cache_dir().join("epg"), source_id);
 }
 
 pub fn fmt_time(ts: i64) -> String {

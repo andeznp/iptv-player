@@ -41,6 +41,34 @@ impl Default for Http {
     }
 }
 
+/// ureq picks Rustls unless told otherwise, so the TLS library compiled in
+/// (see the crate features) has to be named here or https:// links fail.
+#[cfg(feature = "native-tls")]
+fn tls_config() -> ureq::tls::TlsConfig {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    // The operating system's certificate store.
+    TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build()
+}
+
+#[cfg(all(feature = "rustls", not(feature = "native-tls")))]
+// `ring` lacks post-quantum key exchange (hence the deprecation), which only
+// matters for https; IPTV panels are plain http. aws-lc-rs would need CMake
+// and more NDK setup to cross-compile.
+#[allow(deprecated)]
+fn tls_config() -> ureq::tls::TlsConfig {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    // Mozilla's root certificates, with the `ring` crypto backend (cross-compiles
+    // for Android and iOS without extra build tools).
+    TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::WebPki)
+        .unversioned_rustls_crypto_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+        .build()
+}
+
+#[cfg(not(any(feature = "native-tls", feature = "rustls")))]
+compile_error!("enable the `native-tls` or the `rustls` feature of iptv-core");
+
 impl Http {
     pub fn new(user_agent: &str, connect_timeout: Duration, total_timeout: Duration) -> Self {
         let config = ureq::Agent::config_builder()
@@ -48,6 +76,7 @@ impl Http {
             .timeout_connect(Some(connect_timeout))
             .timeout_global(Some(total_timeout))
             .http_status_as_error(false)
+            .tls_config(tls_config())
             .build();
         Self { agent: config.into() }
     }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose draws everything; these only set the window before it starts. -->
+    <style name="Theme.IPTVPlayer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Theme.IPTVPlayer.Player" parent="Theme.IPTVPlayer">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
