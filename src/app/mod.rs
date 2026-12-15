@@ -1353,29 +1353,32 @@ fn friendly_play_error(reason: &str, log: &str) -> String {
 /// egui's built-in fonts miss many symbols IPTV lists use in channel names
 /// (ᵁᴴᴰ, ◉, ☼...). Add Windows system fonts as fallbacks when present.
 fn install_fallback_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    let mut add = |name: String, bytes: Vec<u8>| {
+        fonts.font_data.insert(name.clone(), egui::FontData::from_owned(bytes).into());
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push(name.clone());
+        }
+    };
+    // Bundled, so channel names like "ITV ᴴᴰ" or "⁶⁰fps" and the favourite
+    // star look the same on every computer.
+    add("dejavu".into(), include_bytes!("../../assets/fonts/DejaVuSans.ttf").to_vec());
+    // System fonts for other scripts and symbols.
     let candidates = [
         r"C:\Windows\Fonts\segoeui.ttf",
         r"C:\Windows\Fonts\seguisym.ttf",
         r"C:\Windows\Fonts\arialuni.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+        "/Library/Fonts/Arial Unicode.ttf",
+        "/System/Library/Fonts/Apple Symbols.ttf",
     ];
-    let mut fonts = egui::FontDefinitions::default();
-    let mut added = false;
     for (i, path) in candidates.iter().enumerate() {
         if let Ok(bytes) = std::fs::read(path) {
-            let name = format!("fallback{i}");
-            fonts.font_data.insert(name.clone(), egui::FontData::from_owned(bytes).into());
-            for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-                fonts.families.entry(family).or_default().push(name.clone());
-            }
-            added = true;
+            add(format!("system{i}"), bytes);
         }
     }
-    if added {
-        ctx.set_fonts(fonts);
-    }
+    ctx.set_fonts(fonts);
 }
-
 
 fn theme_preference(name: &str) -> egui::ThemePreference {
     match name {
