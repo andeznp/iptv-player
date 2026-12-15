@@ -130,9 +130,8 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         install_fallback_fonts(&cc.egui_ctx);
-        cc.egui_ctx.set_visuals(egui::Visuals::dark());
-
         let (settings, settings_notice) = Settings::load();
+        cc.egui_ctx.set_theme(theme_preference(&settings.theme));
         let gl_renderer = cc
             .gl
             .as_ref()
@@ -796,6 +795,23 @@ impl App {
                             .on_hover_text(e.as_str());
                     }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let current = self.settings.theme.clone();
+                    let mut chosen = current.clone();
+                    egui::ComboBox::from_id_salt("theme")
+                        .selected_text(theme_label(&current))
+                        .width(110.0)
+                        .show_ui(ui, |ui| {
+                            for t in ["system", "dark", "light"] {
+                                ui.selectable_value(&mut chosen, t.to_string(), theme_label(t));
+                            }
+                        })
+                        .response
+                        .on_hover_text("Colour theme");
+                    if chosen != current {
+                        ui.ctx().set_theme(theme_preference(&chosen));
+                        self.settings.theme = chosen;
+                        self.save_settings();
+                    }
                     if let Some(x) = self.loaded.as_ref().and_then(|l| l.src.xtream.as_ref()) {
                         let a = &x.account;
                         let exp = a
@@ -959,7 +975,7 @@ impl App {
             self.controls_bar(root);
         }
         let guide_mode = self.show_guide && !self.fullscreen && self.loaded.is_some();
-        let fill = if guide_mode { Color32::from_gray(22) } else { Color32::BLACK };
+        let fill = if guide_mode { root.visuals().extreme_bg_color } else { Color32::BLACK };
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(fill)).show(root, |ui| {
             let full = ui.max_rect();
             // In guide mode the video shrinks to a preview in the top-right corner.
@@ -1360,3 +1376,19 @@ fn install_fallback_fonts(ctx: &egui::Context) {
     }
 }
 
+
+fn theme_preference(name: &str) -> egui::ThemePreference {
+    match name {
+        "dark" => egui::ThemePreference::Dark,
+        "light" => egui::ThemePreference::Light,
+        _ => egui::ThemePreference::System,
+    }
+}
+
+fn theme_label(name: &str) -> &'static str {
+    match name {
+        "dark" => "Dark theme",
+        "light" => "Light theme",
+        _ => "System theme",
+    }
+}

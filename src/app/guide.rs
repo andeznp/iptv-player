@@ -170,6 +170,7 @@ pub fn grid<'a>(
     scroll_to: Option<usize>,
 ) -> GridAction {
     let mut action = GridAction::None;
+    let pal = Palette::for_ui(ui);
 
     // Navigation
     ui.horizontal(|ui| {
@@ -198,8 +199,8 @@ pub fn grid<'a>(
     let mut tick = (*from / 1800 + 1) * 1800;
     while tick < to {
         let x = x_of(tick, header.left());
-        painter.line_segment([egui::pos2(x, header.top()), egui::pos2(x, header.bottom())], (1.0, Color32::from_gray(70)));
-        painter.text(egui::pos2(x + 3.0, header.center().y), egui::Align2::LEFT_CENTER, fmt_time(tick), egui::FontId::proportional(12.0), Color32::from_gray(170));
+        painter.line_segment([egui::pos2(x, header.top()), egui::pos2(x, header.bottom())], (1.0, pal.tick));
+        painter.text(egui::pos2(x + 3.0, header.center().y), egui::Align2::LEFT_CENTER, fmt_time(tick), egui::FontId::proportional(12.0), pal.tick_text);
         tick += 1800;
     }
 
@@ -218,9 +219,9 @@ pub fn grid<'a>(
             // Channel name cell
             let name_rect = egui::Rect::from_min_size(row.min, egui::vec2(NAME_WIDTH - 4.0, GRID_ROW_HEIGHT - 2.0));
             let resp = ui.interact(name_rect, ui.scope_id().with(("gname", ch_idx)), Sense::click());
-            let bg = if is_playing { Color32::from_rgb(0, 92, 128) } else if resp.hovered() { Color32::from_gray(50) } else { Color32::from_gray(35) };
+            let bg = if is_playing { pal.playing } else if resp.hovered() { pal.cell_hover } else { pal.cell };
             painter.rect_filled(name_rect, 3.0, bg);
-            let name_galley = painter.layout(ch.name.clone(), egui::FontId::proportional(13.0), Color32::from_gray(230), NAME_WIDTH - 12.0);
+            let name_galley = painter.layout(ch.name.clone(), egui::FontId::proportional(13.0), if is_playing { Color32::WHITE } else { pal.text }, NAME_WIDTH - 12.0);
             painter.galley(name_rect.left_center() + egui::vec2(6.0, -name_galley.size().y / 2.0), name_galley, Color32::WHITE);
             if resp.on_hover_text("Watch this channel").clicked() {
                 action = GridAction::Play(ch_idx);
@@ -233,8 +234,8 @@ pub fn grid<'a>(
                     egui::pos2(row.left() + NAME_WIDTH, row.top()),
                     egui::pos2(row.right(), row.bottom() - 2.0),
                 );
-                painter.rect_filled(r, 3.0, Color32::from_gray(28));
-                painter.text(r.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, "No guide information", egui::FontId::proportional(12.0), Color32::from_gray(110));
+                painter.rect_filled(r, 3.0, pal.empty);
+                painter.text(r.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, "No guide information", egui::FontId::proportional(12.0), pal.weak);
             }
             for p in visible {
                 let x0 = x_of(p.start.max(*from), row.left());
@@ -246,15 +247,15 @@ pub fn grid<'a>(
                 let on_now = p.start <= now && now < p.stop;
                 let resp = ui.interact(r, ui.scope_id().with(("prog", ch_idx, p.start)), Sense::click());
                 let fill = match (on_now, resp.hovered()) {
-                    (true, true) => Color32::from_rgb(40, 110, 150),
-                    (true, false) => Color32::from_rgb(30, 80, 110),
-                    (false, true) => Color32::from_gray(65),
-                    (false, false) => Color32::from_gray(45),
+                    (true, true) => pal.now_hover,
+                    (true, false) => pal.now,
+                    (false, true) => pal.cell_hover,
+                    (false, false) => pal.cell,
                 };
                 painter.rect_filled(r, 3.0, fill);
                 if r.width() > 24.0 {
                     let text = format!("{}  {}", fmt_time(p.start), p.title);
-                    let g = painter.layout(text, egui::FontId::proportional(12.5), Color32::from_gray(225), r.width() - 8.0);
+                    let g = painter.layout(text, egui::FontId::proportional(12.5), if on_now { pal.now_text } else { pal.text }, r.width() - 8.0);
                     let clipped = painter.with_clip_rect(r.shrink(2.0));
                     clipped.galley(egui::pos2(r.left() + 4.0, r.center().y - g.size().y.min(GRID_ROW_HEIGHT - 6.0) / 2.0), g, Color32::WHITE);
                 }
@@ -283,4 +284,53 @@ pub fn grid<'a>(
 /// Grid start: half an hour before now, on a half-hour mark.
 pub fn default_from(now: i64) -> i64 {
     (now / 1800) * 1800 - 1800
+}
+
+/// Guide colours for the current theme.
+struct Palette {
+    tick: Color32,
+    tick_text: Color32,
+    cell: Color32,
+    cell_hover: Color32,
+    empty: Color32,
+    playing: Color32,
+    now: Color32,
+    now_hover: Color32,
+    now_text: Color32,
+    text: Color32,
+    weak: Color32,
+}
+
+impl Palette {
+    fn for_ui(ui: &egui::Ui) -> Self {
+        if ui.visuals().dark_mode {
+            Self {
+                tick: Color32::from_gray(70),
+                tick_text: Color32::from_gray(170),
+                cell: Color32::from_gray(45),
+                cell_hover: Color32::from_gray(65),
+                empty: Color32::from_gray(28),
+                playing: Color32::from_rgb(0, 92, 128),
+                now: Color32::from_rgb(30, 80, 110),
+                now_hover: Color32::from_rgb(40, 110, 150),
+                now_text: Color32::from_gray(235),
+                text: Color32::from_gray(225),
+                weak: Color32::from_gray(110),
+            }
+        } else {
+            Self {
+                tick: Color32::from_gray(190),
+                tick_text: Color32::from_gray(90),
+                cell: Color32::from_gray(228),
+                cell_hover: Color32::from_gray(212),
+                empty: Color32::from_gray(240),
+                playing: Color32::from_rgb(0, 110, 160),
+                now: Color32::from_rgb(196, 226, 246),
+                now_hover: Color32::from_rgb(170, 210, 240),
+                now_text: Color32::from_gray(20),
+                text: Color32::from_gray(30),
+                weak: Color32::from_gray(140),
+            }
+        }
+    }
 }

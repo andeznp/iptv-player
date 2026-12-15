@@ -28,6 +28,8 @@ pub struct Settings {
     pub user_agent: String,
     /// Play the last channel automatically at start-up.
     pub resume_last_channel: bool,
+    /// "system", "dark" or "light".
+    pub theme: String,
     /// Sources whose current password is known to be in the credential
     /// store, so `save` can leave it out of the file without asking the
     /// store again (on macOS every read can show a Keychain prompt).
@@ -46,6 +48,7 @@ impl Default for Settings {
             muted: false,
             user_agent: iptv_player::http::DEFAULT_USER_AGENT.to_string(),
             resume_last_channel: true,
+            theme: "system".into(),
             in_store: BTreeSet::new(),
         }
     }
