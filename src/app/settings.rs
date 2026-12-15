@@ -1,5 +1,6 @@
 //! Settings saved between runs, in %APPDATA%\IPTVPlayer\settings.json.
-//! Passwords go to the Windows Credential Manager, not the JSON file.
+//! Passwords go to the Windows Credential Manager or the macOS Keychain, not
+//! the JSON file.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -45,6 +46,11 @@ impl Default for Settings {
 }
 
 pub fn data_dir() -> PathBuf {
+    if cfg!(target_os = "macos")
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        return PathBuf::from(home).join("Library/Application Support").join(APP_DIR);
+    }
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from))
@@ -56,6 +62,11 @@ pub fn data_dir() -> PathBuf {
 /// Large re-downloadable data (the guide cache): %LOCALAPPDATA% on Windows,
 /// so it doesn't roam with the profile.
 pub fn cache_dir() -> PathBuf {
+    if cfg!(target_os = "macos")
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        return PathBuf::from(home).join("Library/Caches").join(APP_DIR);
+    }
     match std::env::var_os("LOCALAPPDATA") {
         Some(d) => PathBuf::from(d).join(APP_DIR),
         None => data_dir(),
@@ -150,7 +161,7 @@ impl Settings {
     }
 }
 
-/// Save a source's password in the Windows Credential Manager (called when
+/// Save a source's password in the Credential Manager / Keychain (called when
 /// the user saves the playlist dialog). Empty passwords are never stored.
 /// Returns false when the credential store refused the password.
 pub fn store_password(src: &SourceConfig) -> bool {
@@ -166,7 +177,7 @@ pub fn favorite_key(source_id: &str, channel_id: &str) -> String {
     format!("{source_id}/{channel_id}")
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod secret_store {
     use super::KEYRING_SERVICE;
 
@@ -185,7 +196,7 @@ mod secret_store {
 }
 
 /// Other systems (only used for development): passwords stay in the file.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod secret_store {
     pub fn get(_id: &str) -> Option<String> {
         let _ = super::KEYRING_SERVICE;

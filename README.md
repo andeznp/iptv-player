@@ -1,4 +1,4 @@
-# IPTV Player (Rust, Windows)
+# IPTV Player (Rust, Windows and Mac)
 
 Personal IPTV player for Xtream Codes accounts and M3U playlists, with a TV guide (EPG).
 All four planned steps are done: sources, live TV window, EPG, portable build.
@@ -13,7 +13,7 @@ All four planned steps are done: sources, live TV window, EPG, portable build.
 - Playback through libmpv (hardware decoding, auto-reconnect when a stream drops).
 - TV guide: now/next under the video, full guide grid (G), XMLTV from the panel or
   any EPG link, cached 12 h, Xtream short EPG as fallback for unmatched channels.
-- Password kept in Windows Credential Manager, never in logs or error messages.
+- Password kept in Windows Credential Manager or the macOS Keychain, never in logs or error messages.
 
 ## Layout
 - `src/sources/` Xtream client and M3U parser
@@ -33,8 +33,17 @@ All four planned steps are done: sources, live TV window, EPG, portable build.
 `cargo test` runs the parser, EPG and fake-panel tests.
 
 ## Automatic builds
-Every push to `main` builds and tests the Windows version on GitHub and publishes
-it on the Releases page as `IPTVPlayer-portable.zip`.
+Every push to `main` builds and tests the Windows and Mac versions on GitHub and
+publishes them on the Releases page: `IPTVPlayer-portable.zip` (Windows) and
+`IPTVPlayer-macOS.zip` (Apple Silicon Mac, see `packaging/README-macOS.txt`).
+
+## Build on a Mac
+```
+brew install mpv
+cargo run --release
+```
+`scripts/package-macos.sh` (needs `brew install dylibbundler`) makes a
+self-contained `IPTVPlayer.app` with libmpv inside.
 
 ## Build the portable folder from Linux
 ```

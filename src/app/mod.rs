@@ -1167,11 +1167,11 @@ impl App {
                 DialogResult::Save(cfg) => {
                     self.dialog = None;
                     let id = cfg.id.clone();
-                    if !settings::store_password(&cfg) && cfg!(windows) {
-                        self.notice = Some(
-                            "The password couldn't be saved in Windows Credential Manager, so it is kept in the settings file instead."
-                                .into(),
-                        );
+                    if !settings::store_password(&cfg) && (cfg!(windows) || cfg!(target_os = "macos")) {
+                        let store = if cfg!(windows) { "Windows Credential Manager" } else { "the macOS Keychain" };
+                        self.notice = Some(format!(
+                            "The password couldn't be saved in {store}, so it is kept in the settings file instead."
+                        ));
                     }
                     match self.settings.sources.iter_mut().find(|s| s.id == id) {
                         Some(existing) => *existing = cfg,

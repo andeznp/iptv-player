@@ -124,6 +124,16 @@ fn library_candidates() -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())) {
         out.extend(names.iter().map(|n| dir.join(n)));
+        // macOS app bundle: IPTVPlayer.app/Contents/{MacOS,Frameworks}
+        if cfg!(target_os = "macos") {
+            out.extend(names.iter().map(|n| dir.join("../Frameworks").join(n)));
+        }
+    }
+    // Homebrew (Apple Silicon, then Intel) for running from a source build.
+    if cfg!(target_os = "macos") {
+        for prefix in ["/opt/homebrew/lib", "/usr/local/lib"] {
+            out.extend(names.iter().map(|n| std::path::Path::new(prefix).join(n)));
+        }
     }
     // On Windows only the copy next to the program is used, never one found
     // via the current directory or PATH.
@@ -168,6 +178,9 @@ impl Api {
                             path.display()
                         ));
                     }
+                    if !cfg!(windows) {
+                        return Err(format!("{} is present but could not be loaded ({e}).", path.display()));
+                    }
                     // The DLL is there but one of its own dependencies is not.
                     return Err(format!(
                         "{} is present but could not be loaded ({e}). It needs vulkan-1.dll, which comes \
@@ -178,10 +191,14 @@ impl Api {
                 Err(e) => last_err = e.to_string(),
             }
         }
-        Err(format!(
-            "libmpv was not found. Put {} next to the program. ({last_err})",
-            if cfg!(windows) { "libmpv-2.dll" } else { "libmpv.so.2" }
-        ))
+        Err(if cfg!(target_os = "macos") {
+            format!("libmpv was not found. Use the IPTVPlayer.app download, or install it with \"brew install mpv\". ({last_err})")
+        } else {
+            format!(
+                "libmpv was not found. Put {} next to the program. ({last_err})",
+                if cfg!(windows) { "libmpv-2.dll" } else { "libmpv.so.2" }
+            )
+        })
     }
 
     unsafe fn resolve(lib: Library) -> Result<Self, libloading::Error> {

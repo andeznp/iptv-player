@@ -20,6 +20,9 @@ unicode-normalization = "0.1.26"
 ureq = { version = "3.6.0", default-features = false, features = ["json", "gzip", "native-tls"] }
 url = "2.5.9"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
 windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }

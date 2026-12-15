@@ -1,0 +1,98 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  MPV_URL: https://sourceforge.net/projects/mpv-player-windows/files/libmpv/mpv-dev-x86_64-20261108-git-55d3feb45c.7z/download
+  MPV_SHA256: 7c147cb7ceaba717414e782ef4398de728f679db6e86daaa8aeb175670cb7994
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build (MSVC, release)
+        run: cargo build --release --locked
+
+      - name: Package portable folder
+        shell: pwsh
+        run: |
+          $out = "dist/IPTVPlayer"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item target/release/iptv-player.exe "$out/IPTVPlayer.exe"
+          Invoke-WebRequest -Uri $env:MPV_URL -OutFile mpv-dev.7z -UserAgent "Wget"
+          $hash = (Get-FileHash mpv-dev.7z -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:MPV_SHA256) { throw "libmpv archive checksum mismatch: $hash" }
+          7z e -y mpv-dev.7z libmpv-2.dll "-o$out" | Out-Null
+          Copy-Item packaging/README.txt "$out/README.txt"
+          Copy-Item packaging/LICENSE.txt "$out/LICENSE.txt"
+          Compress-Archive -Path $out -DestinationPath IPTVPlayer-portable.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: IPTVPlayer-portable.zip
+
+  macos:
+    runs-on: macos-latest   # Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install libmpv
+        run: brew install mpv dylibbundler
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build (aarch64-apple-darwin, release)
+        run: cargo build --release --locked
+
+      - name: Package IPTVPlayer.app
+        run: scripts/package-macos.sh
+
+      - name: Check the bundled libmpv loads without Homebrew
+        run: |
+          FW=dist/IPTVPlayer.app/Contents/Frameworks
+          otool -L "$FW/libmpv.2.dylib" | head -20
+          DYLD_PRINT_LIBRARIES=1 python3 -c "import ctypes,sys; l=ctypes.CDLL(sys.argv[1]); print('libmpv api', hex(l.mpv_client_api_version()))" "$FW/libmpv.2.dylib" 2> dyld.log
+          if grep -E "$(brew --prefix)/(lib|opt|Cellar)" dyld.log; then echo "loaded Homebrew copies instead of bundled ones"; exit 1; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/IPTVPlayer-macOS.zip
+
+  # Every build of main becomes a release with both downloads.
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: |
+            out/IPTVPlayer-portable.zip
+            out/IPTVPlayer-macOS.zip
