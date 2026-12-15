@@ -146,7 +146,13 @@ jobs:
 
       - name: Install the NDK and cargo-ndk
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          # The download sometimes arrives broken ("Error reading Zip content"): try again.
+          for i in 1 2 3; do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null \
+              && [ -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties" ] && break
+            [ "$i" = 3 ] && exit 1
+            echo "NDK install failed, retrying in 20 s"; sleep 20
+          done
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           cargo install cargo-ndk --locked
 
