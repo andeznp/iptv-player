@@ -13,6 +13,7 @@ MIN_MACOS="$(sw_vers -productVersion | cut -d. -f1).0"   # Homebrew libraries ne
 
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$FW" "$APP/Contents/Resources"
 cp target/release/iptv-player "$APP/Contents/MacOS/IPTVPlayer"
+cp assets/IPTVPlayer.icns "$APP/Contents/Resources/IPTVPlayer.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -28,6 +29,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>${MIN_MACOS}</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleIconFile</key><string>IPTVPlayer</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>NSLocalNetworkUsageDescription</key><string>IPTV Player connects to playlist and stream servers, which can be on your local network.</string>
 </dict>

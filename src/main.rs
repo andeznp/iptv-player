@@ -20,7 +20,10 @@ fn main() {
             .with_title("IPTV Player")
             .with_app_id("IPTVPlayer")
             .with_inner_size([1280.0, 760.0])
-            .with_min_inner_size([800.0, 480.0]),
+            .with_min_inner_size([800.0, 480.0])
+            .with_icon(std::sync::Arc::new(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-256.png")).unwrap_or_default(),
+            )),
         // Window size/position live next to the settings.
         persistence_path: Some(app::settings::data_dir().join("window.ron")),
         ..Default::default()
