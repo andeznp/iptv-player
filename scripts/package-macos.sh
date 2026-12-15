@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build IPTVPlayer.app for Apple Silicon with libmpv and its libraries inside.
 # Runs on macOS with Homebrew:  brew install mpv dylibbundler
-#   usage: scripts/package-macos.sh        (after: cargo build --release)
+#   usage: scripts/package-macos.sh        (builds the release binary first)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,6 +13,7 @@ MIN_MACOS="$(sw_vers -productVersion | cut -d. -f1).0"   # Homebrew libraries ne
 
 # If any step fails, don't leave a half-built app behind.
 trap 'echo "Packaging failed; see the error above." >&2; rm -rf dist' EXIT
+cargo build --release --locked
 rm -rf dist && mkdir -p "$APP/Contents/MacOS" "$FW" "$APP/Contents/Resources"
 cp target/release/iptv-player "$APP/Contents/MacOS/IPTVPlayer"
 cp assets/IPTVPlayer.icns "$APP/Contents/Resources/IPTVPlayer.icns"
