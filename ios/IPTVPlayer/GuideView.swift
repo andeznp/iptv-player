@@ -81,6 +81,8 @@ struct GuideView: View {
                     }
                 }
             }
+            // A short list sits at the top, not in the middle.
+            .defaultScrollAnchor(.topLeading)
             .onAppear { proxy.scrollTo("now", anchor: .topLeading) }
         }
     }
