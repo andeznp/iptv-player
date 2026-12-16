@@ -60,72 +60,13 @@ jobs:
           files: IPTVPlayer-portable.zip
 
   macos:
-    # Apple Silicon, built on two macOS versions because GitHub's Mac
-    # machines are often unavailable: whichever finishes goes in the release.
-    # (Homebrew has no ready-made Intel libraries any more, so no Intel build.)
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15          # runs on macOS 15 Sequoia and newer
-            asset: IPTVPlayer-macOS.zip
-          - runner: macos-26          # runs on macOS 26 Tahoe and newer
-            asset: IPTVPlayer-macOS26.zip
-    runs-on: ${{ matrix.runner }}
-    continue-on-error: true
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Install libmpv
-        run: brew install mpv dylibbundler
-
-      - name: Test
-        run: cargo test --locked -p iptv-player -p iptv-core
-
-      - name: Build (release)
-        run: cargo build --release --locked
-
-      - name: Package IPTVPlayer.app
-        run: |
-          scripts/package-macos.sh
-          mv dist/IPTVPlayer-macOS.zip "dist/${{ matrix.asset }}"
-
-      - name: Check the app's libmpv works with Homebrew out of the way
-        run: |
-          FW="$PWD/dist/IPTVPlayer.app/Contents/Frameworks"
-          ls -la "$FW"
-          BREW="$(brew --prefix)"
-          sudo mv "$BREW" "$BREW.off"
-          trap 'sudo mv "$BREW.off" "$BREW"' EXIT
-          /usr/bin/python3 - "$FW/libmpv.2.dylib" <<'PY'
-          import ctypes, sys
-          mpv = ctypes.CDLL(sys.argv[1])
-          mpv.mpv_create.restype = ctypes.c_void_p
-          mpv.mpv_initialize.argtypes = [ctypes.c_void_p]
-          mpv.mpv_terminate_destroy.argtypes = [ctypes.c_void_p]
-          h = mpv.mpv_create()
-          assert h, "mpv_create failed"
-          assert mpv.mpv_initialize(h) == 0, "mpv_initialize failed"
-          mpv.mpv_terminate_destroy(h)
-          print("bundled libmpv OK, api", hex(mpv.mpv_client_api_version()))
-          PY
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.asset }}
-          path: dist/${{ matrix.asset }}
-
-      - name: Add to the release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: Build ${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          files: dist/${{ matrix.asset }}
+    # Shared with the retry workflow (macos.yml), which builds the Mac app
+    # later when GitHub had no Mac machine free for this run.
+    uses: ./.github/workflows/macos.yml
+    with:
+      tag: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && format('v0.1.{0}', github.run_number) || '' }}
+      release_name: Build ${{ github.run_number }}
+      sha: ${{ github.sha }}
 
   android:
     runs-on: ubuntu-latest
