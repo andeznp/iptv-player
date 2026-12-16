@@ -60,7 +60,14 @@ Release APKs are signed in CI with the key in the repository secrets
 Every update must be signed with the same key, or Android refuses to install it over the old one.
 
 ## Build the iPhone app
-Needs a Mac with Xcode 16+, Rust with the iOS targets, and XcodeGen:
+Quickest, on your own Mac with Xcode 16+ (no waiting for GitHub's Macs):
+```
+ios/make-ipa.sh             # makes IPTVPlayer-ios.ipa; installs Rust/XcodeGen if missing
+ios/make-ipa.sh --upload    # also adds it to the newest release (needs `gh auth login`)
+```
+Then install it with Sideloadly or AltStore (steps in RELEASE_NOTES.md, "Install on iPhone").
+
+To work on the app in Xcode you need Rust with the iOS targets and XcodeGen:
 ```
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 brew install xcodegen

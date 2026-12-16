@@ -147,3 +147,15 @@ jobs:
           target_commitish: ${{ github.sha }}
           body_path: RELEASE_NOTES.md
           files: IPTVPlayer-android.apk
+
+  ios:
+    # Starts as soon as the release exists (made by the windows job), so the
+    # iPhone app never waits for the Apple Silicon Mac queue above. Runs on
+    # Intel Macs, which are usually free. Pull requests use ios.yml directly.
+    needs: windows
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ios.yml
+    with:
+      tag: v0.1.${{ github.run_number }}
+      sha: ${{ github.sha }}
+      number: ${{ github.run_number }}

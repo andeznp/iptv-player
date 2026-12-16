@@ -5,7 +5,8 @@ name: iOS build
 # Apple ID. See "Install on iPhone" in RELEASE_NOTES.md.
 #
 # - Pull requests that touch the app or the core: build and test, no release.
-# - After the Build workflow finished on main: add the .ipa to its release.
+# - Called by build.yml on main as soon as its release exists: add the .ipa
+#   to it (never waits for the desktop Mac jobs).
 # - Every 4 hours: GitHub often has no Mac machine free (the job is cancelled
 #   after a while in the queue), so if the newest release has no .ipa, build it.
 
@@ -17,10 +18,17 @@ on:
       - "core/**"
       - "Cargo.lock"
       - ".github/workflows/ios.yml"
-  workflow_run:
-    workflows: [Build]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      number:
+        type: string
+        required: true
   schedule:
     - cron: "41 */4 * * *"
   workflow_dispatch:
@@ -46,23 +54,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           PR_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+          IN_TAG: ${{ inputs.tag }}
+          IN_SHA: ${{ inputs.sha }}
+          IN_NUMBER: ${{ inputs.number }}
         run: |
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          # Called by build.yml: the event is the caller's (push), so go by the inputs.
+          [ -n "$IN_TAG" ] && EVENT=called
           case "$EVENT" in
             pull_request)
               out build true; out tag ""; out sha "$PR_SHA"; out number 0
               ;;
-            workflow_run)
-              # Build names its releases v0.1.<its run number>.
-              tag="v0.1.$RUN_NUMBER"
-              if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-                out build true; out tag "$tag"; out sha "$RUN_SHA"; out number "$RUN_NUMBER"
-              else
-                echo "No release $tag (the build failed before publishing): nothing to add to."
-                out build false
-              fi
+            called)
+              out build true; out tag "$IN_TAG"; out sha "$IN_SHA"; out number "$IN_NUMBER"
               ;;
             *)
               skip() { echo "$1"; out build false; exit 0; }

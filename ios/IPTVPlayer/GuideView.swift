@@ -62,28 +62,32 @@ struct GuideView: View {
         let indexes = list.map(\.index)
         // Open on the half hour before "now", so the first time label is at the edge.
         let slot = max(start, (nowSeconds() - 1800) / 1800 * 1800)
-        return ScrollViewReader { proxy in
-            ScrollView([.horizontal, .vertical]) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ruler(width: width)
-                        .overlay(alignment: .topLeading) {
-                            Color.clear.frame(width: 1, height: 1)
-                                .id("now")
-                                .padding(.leading, x(for: slot, from: start))
-                        }
-                        .zIndex(2)
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(list) { ch in
-                            row(ch, width: width, indexes: indexes)
-                                // Again when a newly loaded guide replaces the old one.
-                                .task(id: model.guideStamp) { await loadPrograms(ch.index, stamp: model.guideStamp) }
+        return GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView([.horizontal, .vertical]) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ruler(width: width)
+                            .overlay(alignment: .topLeading) {
+                                Color.clear.frame(width: 1, height: 1)
+                                    .id("now")
+                                    .padding(.leading, x(for: slot, from: start))
+                            }
+                            .zIndex(2)
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(list) { ch in
+                                row(ch, width: width, indexes: indexes)
+                                    // Again when a newly loaded guide replaces the old one.
+                                    .task(id: model.guideStamp) { await loadPrograms(ch.index, stamp: model.guideStamp) }
+                            }
                         }
                     }
+                    // A short list sits at the top, not in the middle: a 2D scroll
+                    // view centres content smaller than itself.
+                    .frame(minHeight: geo.size.height, alignment: .topLeading)
                 }
+                .defaultScrollAnchor(.topLeading)
+                .onAppear { proxy.scrollTo("now", anchor: .topLeading) }
             }
-            // A short list sits at the top, not in the middle.
-            .defaultScrollAnchor(.topLeading)
-            .onAppear { proxy.scrollTo("now", anchor: .topLeading) }
         }
     }
 
