@@ -38,10 +38,10 @@ All four planned steps are done: sources, live TV window, EPG, portable build.
 `cargo test` runs the parser, EPG and fake-panel tests.
 
 ## Automatic builds
-Every push to `main` builds and tests the Windows and Mac versions on GitHub and
-publishes them on the Releases page: `IPTVPlayer-portable.zip` (Windows), `IPTVPlayer-android.apk`,
-`IPTVPlayer-ios.ipa` (iPhone, added by the iOS workflow) and
-`IPTVPlayer-macOS.zip` / `IPTVPlayer-macOS26.zip` (Apple Silicon Mac, macOS 15+ / 26+); see `packaging/README-macOS.txt`.
+Every push to `main` builds and tests the app on GitHub and publishes it on the
+Releases page: `IPTVPlayer-portable.zip` (Windows), `IPTVPlayer-android.apk` and
+`IPTVPlayer-ios.ipa` (iPhone). The desktop Mac app is no longer built on GitHub
+(its Apple Silicon machines were rarely free); build it yourself, see "Build on a Mac".
 
 ## Build the Android app
 Needs Rust, JDK 17+, the Android SDK (platform 36) and NDK, and cargo-ndk:
