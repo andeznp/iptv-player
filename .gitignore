@@ -1,3 +1,6 @@
 /target
 /dist
 *.log
+/ios/build
+/ios/generated
+/ios/*.xcodeproj
