@@ -138,15 +138,6 @@ struct PlayerScreen: View {
             // Top bar.
             HStack(spacing: 4) {
                 iconButton("chevron.down", label: "Back") { close(c) }
-                if let ch = c.channel {
-                    LogoView(url: ch.logo, size: 36)
-                    Text(ch.name)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .padding(.leading, 6)
-                        .layoutPriority(-1)
-                }
                 Spacer(minLength: 4)
                 if let ch = c.channel {
                     let fav = model.isFavorite(ch)
@@ -156,8 +147,10 @@ struct PlayerScreen: View {
                     iconButton("calendar", label: "TV guide") { schedule = true }
                 }
                 iconButton("speaker.wave.2", label: "Audio track") {
-                    audioChoices = c.audioTrackItems()
-                    audioDialog = true
+                    Task {
+                        audioChoices = await c.audioTrackItems()
+                        audioDialog = true
+                    }
                 }
                 iconButton(c.fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                            label: c.fill ? "Fit to screen" : "Fill screen") { c.fill.toggle() }
@@ -188,9 +181,19 @@ struct PlayerScreen: View {
 
             Spacer()
 
-            // Now / next.
-            if let cur = nowNext?.now {
-                VStack(alignment: .leading, spacing: 6) {
+            // Channel, and now / next.
+            VStack(alignment: .leading, spacing: 6) {
+                if let ch = c.channel {
+                    HStack(spacing: 10) {
+                        LogoView(url: ch.logo, size: 36)
+                        Text(ch.name)
+                            .font(.title3.bold())
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                    }
+                    .padding(.bottom, 4)
+                }
+                if let cur = nowNext?.now {
                     HStack(spacing: 12) {
                         Text("\(formatTime(cur.start)) – \(formatTime(cur.stop))")
                             .foregroundStyle(.white.opacity(0.8))
@@ -208,10 +211,11 @@ struct PlayerScreen: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
     }
 

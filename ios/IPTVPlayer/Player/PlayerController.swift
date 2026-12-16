@@ -2,7 +2,7 @@ import Observation
 import UIKit
 import VLCKit
 
-struct AudioTrackItem: Identifiable {
+struct AudioTrackItem: Identifiable, Sendable {
     let id: Int
     let name: String
     let selected: Bool
@@ -25,12 +25,18 @@ final class PlayerController {
     /// The video shows on a TV (AirPlay screen mirroring or a cable).
     private(set) var onTV = false
     var fill = false {
-        didSet { player.videoFitMode = fill ? .larger : .smaller }
+        didSet {
+            let p = player, mode: VLCMediaPlayer.VideoFitMode = fill ? .larger : .smaller
+            vlc.async { p.videoFitMode = mode }
+        }
     }
     let list: [UInt32]
 
     @ObservationIgnored private let model: AppModel
     @ObservationIgnored let player = VLCMediaPlayer()
+    /// libvlc calls that take its locks run here, never on the main thread
+    /// (they can wait on the network or on the video output, which freezes the app).
+    @ObservationIgnored private let vlc = DispatchQueue(label: "iptv.vlc", qos: .userInitiated)
     /// VLC draws its video inside this view; it moves to the TV when one is connected.
     @ObservationIgnored let videoContainer = VideoContainerView()
     @ObservationIgnored private weak var phoneHost: UIView?
@@ -127,8 +133,11 @@ final class PlayerController {
             sawOpening = false
             sawPlaying = false
             wantPlaying = true
-            player.media = media
-            player.play()
+            let p = player
+            vlc.async {
+                p.media = media
+                p.play()
+            }
             timeoutTask = Task {
                 try? await Task.sleep(for: .seconds(25))
                 guard !Task.isCancelled, wantPlaying, !sawPlaying else { return }
@@ -150,7 +159,8 @@ final class PlayerController {
 
     private func stopPlayer() {
         wantPlaying = false
-        if player.media != nil { player.stop() }
+        let p = player
+        vlc.async { if p.media != nil { p.stop() } }
     }
 
     /// Retry with growing pauses; from the third try, the next server.
@@ -237,16 +247,25 @@ final class PlayerController {
 
     // MARK: Audio tracks
 
-    func audioTrackItems() -> [AudioTrackItem] {
-        player.audioTracks.enumerated().map { i, t in
-            AudioTrackItem(id: i, name: t.trackName.isEmpty ? "Track \(i + 1)" : t.trackName, selected: t.isSelected)
+    func audioTrackItems() async -> [AudioTrackItem] {
+        let p = player
+        return await withCheckedContinuation { done in
+            vlc.async {
+                let items = p.audioTracks.enumerated().map { i, t in
+                    AudioTrackItem(id: i, name: t.trackName.isEmpty ? "Track \(i + 1)" : t.trackName, selected: t.isSelected)
+                }
+                done.resume(returning: items)
+            }
         }
     }
 
     func selectAudioTrack(_ id: Int) {
-        let tracks = player.audioTracks
-        guard tracks.indices.contains(id) else { return }
-        tracks[id].isSelectedExclusively = true
+        let p = player
+        vlc.async {
+            let tracks = p.audioTracks
+            guard tracks.indices.contains(id) else { return }
+            tracks[id].isSelectedExclusively = true
+        }
     }
 
     // MARK: Lifecycle
@@ -296,9 +315,13 @@ final class PlayerController {
         retryTask?.cancel()
         timeoutTask?.cancel()
         if pipActive { pip?.stopPictureInPicture() }
-        stopPlayer()
-        player.delegate = nil
-        player.drawable = nil
+        wantPlaying = false
+        let p = player
+        vlc.async {
+            if p.media != nil { p.stop() }
+            p.delegate = nil
+            p.drawable = nil
+        }
         ExternalDisplay.shared.onChange[displayKey] = nil
         videoContainer.removeFromSuperview()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -391,7 +414,7 @@ final class VLCBridge: NSObject, VLCMediaPlayerDelegate, VLCDrawable, VLCPicture
 
     // VLCPictureInPictureMediaControlling (live TV: no seeking)
 
-    func play() { player?.play() }
+    func play() { player?.play() }  // VLCKit queues play/pause itself
 
     func pause() { player?.pause() }
 
@@ -403,5 +426,5 @@ final class VLCBridge: NSObject, VLCMediaPlayerDelegate, VLCDrawable, VLCPicture
 
     func isMediaSeekable() -> Bool { false }
 
-    func isMediaPlaying() -> Bool { player?.isPlaying ?? false }
+    func isMediaPlaying() -> Bool { player?.state == .playing }
 }
