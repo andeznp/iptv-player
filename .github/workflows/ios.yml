@@ -110,7 +110,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          # The released binary (Homebrew may build it from source: very slow).
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Build the core for iPhone and generate its Swift bindings
         run: ios/build-rust.sh release
