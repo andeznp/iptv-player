@@ -7,9 +7,8 @@ A simple player for your IPTV subscription: Xtream Codes logins and M3U playlist
 | File | For |
 |---|---|
 | `IPTVPlayer-portable.zip` | **Windows 10/11** (64-bit) |
-| `IPTVPlayer-macOS.zip` | **Mac with Apple Silicon** (M1 or newer). Works on the macOS version it was built on or newer; see the note in the release. |
 | `IPTVPlayer-android.apk` | **Android phones and tablets** (Android 7.0 or newer) |
-| `IPTVPlayer-ios.ipa` | **iPhone and iPad** (iOS 17 or newer), installed with AltStore or Sideloadly; see below. It can arrive a few hours after the other files. |
+| `IPTVPlayer-ios.ipa` | **iPhone and iPad** (iOS 17 or newer), installed with AltStore or Sideloadly; see below. It arrives about 30 minutes after the other files. |
 
 ### What it does
 - **Xtream Codes and M3U**: paste your server addresses (one per line), username and password, or an M3U link or file. If one server is down, it tries the next.
@@ -24,11 +23,6 @@ A simple player for your IPTV subscription: Xtream Codes logins and M3U playlist
 1. Unzip `IPTVPlayer-portable.zip` anywhere and double-click `IPTVPlayer.exe` (keep `libmpv-2.dll` next to it).
 2. If Windows shows "Windows protected your PC", click **More info → Run anyway** (the app isn't code-signed).
 3. Updating: unzip the new version over the old folder. Your playlists and favourites are kept.
-
-**Mac**
-1. Unzip `IPTVPlayer-macOS.zip` and drag **IPTVPlayer.app** into Applications.
-2. The first time, macOS blocks it because it isn't notarized: open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-3. After an update, if macOS asks to use your Keychain item, click **Always Allow**.
 
 **Android**
 1. Open this page on your phone and tap `IPTVPlayer-android.apk` to download it.
