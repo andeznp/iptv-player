@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.annotation.OptIn
@@ -109,6 +110,7 @@ class PlayerActivity : ComponentActivity() {
     private var attempts = 0
     private var stoppedInBackground = false
     private var sourceId: String? = null
+    private var visible = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,7 +124,10 @@ class PlayerActivity : ComponentActivity() {
             // The phone's own decoders first; FFmpeg for audio it can't decode (AC3, E-AC3...).
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
-        player = ExoPlayer.Builder(this, renderers).build()
+        player = ExoPlayer.Builder(this, renderers)
+            // Keeps Wi-Fi and the CPU awake during playback (also in picture-in-picture).
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
         player.addListener(listener)
         player.playWhenReady = true
 
@@ -174,6 +179,7 @@ class PlayerActivity : ComponentActivity() {
         index.value = idx
         failed.value = null
         updatePip()
+        updateScreenOn()
         status.value = "Connecting…"
         // Stop first: the old connection must be closed before the new one opens.
         player.stop()
@@ -183,6 +189,7 @@ class PlayerActivity : ComponentActivity() {
             channel.value = info
             if (stream == null) {
                 failed.value = "This channel has no stream address."
+                updateScreenOn()
                 return@launch
             }
             val headers = buildMap {
@@ -243,6 +250,7 @@ class PlayerActivity : ComponentActivity() {
             status.value = null
             failed.value = reason
             updatePip()
+            updateScreenOn()
             return
         }
         attempts++
@@ -273,6 +281,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        visible = true
+        updateScreenOn()
         if (stoppedInBackground) {
             // Posted, so a channel picked meanwhile (onNewIntent) is the one opened.
             window.decorView.post {
@@ -296,11 +306,23 @@ class PlayerActivity : ComponentActivity() {
         // close the connection so other devices can use the account.
         closeStream()
         stoppedInBackground = true
+        visible = false
+        updateScreenOn()
     }
 
     /** In picture-in-picture the player has a task of its own, which goes with it. */
     private fun close() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode) finishAndRemoveTask() else finish()
+    }
+
+    /**
+     * The screen stays on while a channel plays, connects or reconnects, and
+     * may sleep once it has given up (error shown) or the player is hidden.
+     */
+    private fun updateScreenOn() {
+        val on = failed.value == null && visible
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     private fun closeStream() {
