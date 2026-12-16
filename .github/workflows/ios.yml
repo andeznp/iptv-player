@@ -10,10 +10,6 @@ name: iOS build
 #   after a while in the queue), so if the newest release has no .ipa, build it.
 
 on:
-  # TEMPORARY while the iOS app is being built: test pushes to the work branch
-  # without starting the desktop builds. Removed before the pull request.
-  push:
-    branches: ["claude/**"]
   pull_request:
     paths:
       - "ios/**"
@@ -57,9 +53,6 @@ jobs:
           case "$EVENT" in
             pull_request)
               out build true; out tag ""; out sha "$PR_SHA"; out number 0
-              ;;
-            push)
-              out build true; out tag ""; out sha "$GITHUB_SHA"; out number 0
               ;;
             workflow_run)
               # Build names its releases v0.1.<its run number>.
@@ -154,6 +147,18 @@ jobs:
           mkdir -p build/screenshots
           [ -d build/tests.xcresult ] && xcrun xcresulttool export attachments \
             --path build/tests.xcresult --output-path build/screenshots || true
+
+      # Artifacts need a GitHub login to download; small copies in the log let
+      # a pull request's screens be checked from anywhere.
+      - name: Screenshots in the log (pull requests)
+        if: always() && github.event_name == 'pull_request'
+        working-directory: ios/build/screenshots
+        run: |
+          for f in $(ls *.png 2>/dev/null); do
+            sips -s format jpeg -s formatOptions 60 -Z 480 "$f" --out "/tmp/$f.jpg" > /dev/null || continue
+            echo "SCREENSHOT $f $(base64 -i "/tmp/$f.jpg" | tr -d '\n')"
+          done
+          cat manifest.json 2>/dev/null | head -c 4000 || true
 
       - name: Build the app (unsigned) and pack the .ipa
         working-directory: ios
