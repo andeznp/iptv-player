@@ -57,9 +57,9 @@ struct SourceFormView: View {
                         HStack {
                             Group {
                                 if showPassword {
-                                    TextField(editing ? "Password (unchanged)" : "Password", text: $password)
+                                    TextField("Password", text: $password)
                                 } else {
-                                    SecureField(editing ? "Password (unchanged)" : "Password", text: $password)
+                                    SecureField("Password", text: $password)
                                 }
                             }
                             .textContentType(.password)
@@ -169,10 +169,11 @@ struct SourceFormView: View {
         if let form {
             name = form.name
             switch form.kind {
-            case .xtream(let s, let u, _, let h):
+            case .xtream(let s, let u, let p, let h):
                 xtream = true
                 servers = s.joined(separator: "\n")
                 username = u
+                password = p
                 hls = h
             case .m3u(let loc, let epg):
                 xtream = false
