@@ -22,9 +22,12 @@ if ! xcodebuild -version > /dev/null 2>&1; then
     echo "  sudo xcode-select -s /Applications/Xcode.app"
     exit 1
 fi
-if ! command -v cargo > /dev/null; then
+# rustup's Rust, which can add the iPhone targets (a Rust from conda or
+# Homebrew can't, so rustup's goes first on PATH).
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+if ! command -v rustup > /dev/null; then
     say "Installing Rust"
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
     # shellcheck disable=SC1091
     . "$HOME/.cargo/env"
 fi
