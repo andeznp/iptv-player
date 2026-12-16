@@ -240,6 +240,8 @@ fn playlist_link_must_be_a_web_link() {
     let err = core.save_source(form("host:8080/get.php?username=u&password=p")).unwrap_err();
     assert!(!err.to_string().contains("password=p"), "{err}");
     assert!(core.save_source(form("/etc/passwd")).is_err());
+    assert!(core.save_source(form("playlists/../../etc/passwd")).is_err());
+    assert!(core.save_source(form("other/list.m3u")).is_err());
     assert!(core.save_source(form("HTTP://host/list.m3u")).is_ok());
 }
 
@@ -280,5 +282,36 @@ fn unreachable_server_is_a_network_error() {
     match core.load(id) {
         Err(CoreError::Network { .. }) => {}
         other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn playlist_file_by_path_inside_the_app_folder() {
+    // iOS moves the app's folder on every update: the iPhone app saves the
+    // file's path inside its data folder, and the core resolves it on load.
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(data.join("playlists")).unwrap();
+    std::fs::write(
+        data.join("playlists/mine.m3u"),
+        "#EXTM3U\n#EXTINF:-1 group-title=\"News\",One\nhttp://127.0.0.1:9/1.ts\n",
+    )
+    .unwrap();
+    let core = IptvCore::new(
+        data.display().to_string(),
+        dir.path().join("cache").display().to_string(),
+        Arc::new(MemSecrets::default()),
+    );
+    let id = core
+        .save_source(SourceForm {
+            id: None,
+            name: "File".into(),
+            kind: SourceFormKind::M3u { location: "playlists/mine.m3u".into(), epg_url: None },
+        })
+        .unwrap();
+    assert_eq!(core.load(id.clone()).unwrap().channel_count, 1);
+    match core.source_form(id).unwrap().kind {
+        SourceFormKind::M3u { location, .. } => assert_eq!(location, "playlists/mine.m3u"),
+        k => panic!("{k:?}"),
     }
 }

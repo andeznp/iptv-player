@@ -97,7 +97,9 @@ pub enum SourceFormKind {
         hls: bool,
     },
     M3u {
-        /// http(s) link, or the path of a file in the app's storage.
+        /// http(s) link, or a file in the app's storage: its full path, or
+        /// its path inside `data_dir` (iOS moves the app's folder on updates,
+        /// so the iPhone app saves `playlists/<file>`).
         location: String,
         epg_url: Option<String>,
     },
@@ -386,7 +388,7 @@ impl IptvCore {
                 }
                 // Only web links, or files the app copied into its own storage
                 // (anything else would end up in an error message as a "path").
-                if !is_web_link(&location) && !Path::new(&location).starts_with(&self.data_dir) {
+                if !is_web_link(&location) && !self.is_app_file(&location) {
                     return Err(other("The playlist link must start with http:// or https://."));
                 }
                 let epg_url = epg_url.map(|u| u.trim().to_string()).filter(|u| !u.is_empty());
@@ -467,6 +469,13 @@ impl IptvCore {
             .cloned()
             .ok_or_else(|| other("This playlist no longer exists."))?;
         put_secrets(&mut cfg, self.read_secrets(&source_id));
+        if let SourceKind::M3u { location, .. } = &mut cfg.kind
+            && !location.is_empty()
+            && !is_web_link(location)
+            && Path::new(location.as_str()).is_relative()
+        {
+            *location = self.data_dir.join(location.as_str()).display().to_string();
+        }
         match &cfg.kind {
             SourceKind::Xtream { password, .. } if password.0.is_empty() => {
                 return Err(CoreError::Login { message: "The password is missing. Edit the playlist and enter it again.".into() });
@@ -689,6 +698,19 @@ impl IptvCore {
 impl IptvCore {
     fn current(&self) -> Option<Arc<Loaded>> {
         lock(&self.loaded).clone()
+    }
+
+    /// A playlist file inside the app's storage (full path, or relative to it).
+    fn is_app_file(&self, location: &str) -> bool {
+        let p = Path::new(location);
+        if p.is_relative() {
+            // Only the app's own playlists folder (a typed link like
+            // "host:8080/get.php?..." must not count as a file).
+            location.starts_with("playlists/")
+                && p.components().all(|c| matches!(c, std::path::Component::Normal(_)))
+        } else {
+            p.starts_with(&self.data_dir)
+        }
     }
 
     fn epg_dir(&self) -> PathBuf {

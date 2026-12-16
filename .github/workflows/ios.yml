@@ -1,0 +1,196 @@
+name: iOS build
+
+# Builds the iPhone/iPad app as an unsigned IPTVPlayer-ios.ipa, which you
+# install (and re-sign every 7 days) with AltStore or Sideloadly and a free
+# Apple ID. See "Install on iPhone" in RELEASE_NOTES.md.
+#
+# - Pull requests that touch the app or the core: build and test, no release.
+# - After the Build workflow finished on main: add the .ipa to its release.
+# - Every 4 hours: GitHub often has no Mac machine free (the job is cancelled
+#   after a while in the queue), so if the newest release has no .ipa, build it.
+
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - "mobile/**"
+      - "core/**"
+      - "Cargo.lock"
+      - ".github/workflows/ios.yml"
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "41 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.event.pull_request.number || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.pick.outputs.build }}
+      tag: ${{ steps.pick.outputs.tag }}
+      sha: ${{ steps.pick.outputs.sha }}
+      number: ${{ steps.pick.outputs.number }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+        run: |
+          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          case "$EVENT" in
+            pull_request)
+              out build true; out tag ""; out sha "$PR_SHA"; out number 0
+              ;;
+            workflow_run)
+              # Build names its releases v0.1.<its run number>.
+              tag="v0.1.$RUN_NUMBER"
+              if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+                out build true; out tag "$tag"; out sha "$RUN_SHA"; out number "$RUN_NUMBER"
+              else
+                echo "No release $tag (the build failed before publishing): nothing to add to."
+                out build false
+              fi
+              ;;
+            *)
+              skip() { echo "$1"; out build false; exit 0; }
+              tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null) || skip "No release yet."
+              if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx 'IPTVPlayer-ios.ipa'; then
+                skip "$tag already has the iPhone app."
+              fi
+              sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+              if ! gh api "repos/$GITHUB_REPOSITORY/contents/ios/project.yml?ref=$sha" --silent 2>/dev/null; then
+                skip "$tag is from before the iPhone app."
+              fi
+              # A real failure (not a missing Mac) isn't retried every 4 hours.
+              if [ "$EVENT" = schedule ] && gh run list -R "$GITHUB_REPOSITORY" --workflow ios.yml --commit "$sha" \
+                   --json conclusion --jq '.[].conclusion' | grep -qx failure; then
+                skip "The iPhone build already failed for $tag; waiting for the next release."
+              fi
+              echo "Building the iPhone app for $tag."
+              out build true; out tag "$tag"; out sha "$sha"; out number "${tag##*.}"
+              ;;
+          esac
+
+  ios:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    # Intel Mac: GitHub's Apple Silicon Macs are often all busy (the job is
+    # dropped after waiting), Intel ones less so. The app built is the same.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      NUMBER: ${{ needs.plan.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install XcodeGen
+        run: |
+          # The released binary (Homebrew may build it from source: very slow).
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Build the core for iPhone and generate its Swift bindings
+        run: ios/build-rust.sh release
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen
+
+      - name: App tests (simulated iPhone, with screenshots)
+        working-directory: ios
+        run: |
+          # Newest iPhone simulator on this machine.
+          dest=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          d = json.load(sys.stdin)["devices"]
+          ios = sorted((k for k in d if ".iOS-" in k), key=lambda k: [int(x) for x in k.split(".iOS-")[1].split("-")])
+          for rt in reversed(ios):
+              phones = [x for x in d[rt] if x["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[-1]["udid"]); break
+          ')
+          echo "Simulator: $dest"
+          mkdir -p build
+          set +e
+          xcodebuild test -project IPTVPlayer.xcodeproj -scheme IPTVPlayer \
+            -destination "id=$dest" -resultBundlePath build/tests.xcresult > build/test.log 2>&1
+          status=$?
+          grep -E 'error:|Test Case .*(passed|failed)|XCTAssert|\*\* TEST' build/test.log | head -n 300
+          [ $status = 0 ] || tail -n 80 build/test.log
+          exit $status
+
+      - name: Save the test screenshots
+        if: always()
+        working-directory: ios
+        run: |
+          mkdir -p build/screenshots
+          [ -d build/tests.xcresult ] && xcrun xcresulttool export attachments \
+            --path build/tests.xcresult --output-path build/screenshots || true
+
+      # Artifacts need a GitHub login to download; small copies in the log let
+      # a pull request's screens be checked from anywhere.
+      - name: Screenshots in the log (pull requests)
+        if: always() && github.event_name == 'pull_request'
+        working-directory: ios/build/screenshots
+        run: |
+          for f in $(ls *.png 2>/dev/null); do
+            sips -s format jpeg -s formatOptions 60 -Z 480 "$f" --out "/tmp/$f.jpg" > /dev/null || continue
+            echo "SCREENSHOT $f $(base64 -i "/tmp/$f.jpg" | tr -d '\n')"
+          done
+          cat manifest.json 2>/dev/null | head -c 4000 || true
+
+      - name: Build the app (unsigned) and pack the .ipa
+        working-directory: ios
+        run: |
+          version="0.1.$NUMBER"
+          xcodebuild build -project IPTVPlayer.xcodeproj -scheme IPTVPlayer -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$((NUMBER > 0 ? NUMBER : 1))" \
+            > build/build.log 2>&1 || { grep -E 'error:' build/build.log | head -n 100; tail -n 80 build/build.log; exit 1; }
+          rm -rf build/ipa && mkdir -p build/ipa/Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/IPTVPlayer.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../../../IPTVPlayer-ios.ipa Payload)
+          ls -la ../IPTVPlayer-ios.ipa
+          unzip -l ../IPTVPlayer-ios.ipa | grep -E 'Info.plist$|VLCKit|IPTVPlayer$' | head
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: IPTVPlayer-ios.ipa
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-screenshots-and-logs
+          path: |
+            ios/build/screenshots/
+            ios/build/*.log
+
+      - name: Add to the release
+        if: needs.plan.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: gh release upload "$TAG" IPTVPlayer-ios.ipa --clobber -R "$GITHUB_REPOSITORY"
