@@ -54,14 +54,39 @@ say "Building the Rust core for iPhone"
 say "Making the Xcode project"
 (cd "$here" && xcodegen)
 
-say "Building the app (takes a few minutes the first time)"
+# A fresh Xcode needs its license accepted, its first-launch setup and
+# (since Xcode 26) the iPhone platform downloaded; without them the build
+# stops or waits.
+if ! xcodebuild -license check > /dev/null 2>&1; then
+    say "Accepting the Xcode license (asks for your Mac password)"
+    sudo xcodebuild -license accept
+fi
+if ! xcodebuild -checkFirstLaunchStatus > /dev/null 2>&1; then
+    say "Finishing Xcode's first-launch setup (asks for your Mac password)"
+    sudo xcodebuild -runFirstLaunch
+fi
+if ! xcodebuild -showsdks 2>/dev/null | grep -q iphoneos; then
+    say "Downloading the iPhone platform for Xcode (several GB, one time)"
+    xcodebuild -downloadPlatform iOS
+fi
+
 cd "$here"
 mkdir -p build
+say "Downloading the video player (VLCKit, about 300 MB the first time)"
+xcodebuild -resolvePackageDependencies -project IPTVPlayer.xcodeproj -scheme IPTVPlayer \
+    -derivedDataPath build/dd 2>&1 | tee build/resolve.log | grep -E --line-buffered 'Fetching|Resolv|Downloading|error' || true
+
+say "Building the app (a few minutes the first time; full log in ios/build/build.log)"
+set +e
 xcodebuild build -project IPTVPlayer.xcodeproj -scheme IPTVPlayer -configuration Release \
     -destination generic/platform=iOS -derivedDataPath build/dd \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
     MARKETING_VERSION="0.1.$number" CURRENT_PROJECT_VERSION="$((number > 0 ? number : 1))" \
-    > build/build.log 2>&1 || { grep -E 'error:' build/build.log | head -n 50; echo "Full log: ios/build/build.log"; exit 1; }
+    2>&1 | tee build/build.log | grep -E --line-buffered '^(SwiftCompile|CompileSwift|Ld|ProcessInfoPlistFile|\*\* BUILD)' \
+    | sed -E 's/ \/.*\/([^/ ]+)( .*)?$/ \1/'
+status=${PIPESTATUS[0]}
+set -e
+[ "$status" = 0 ] || { grep -E 'error:' build/build.log | head -n 50; echo "Full log: ios/build/build.log"; exit 1; }
 
 rm -rf build/ipa && mkdir -p build/ipa/Payload
 cp -R build/dd/Build/Products/Release-iphoneos/IPTVPlayer.app build/ipa/Payload/
