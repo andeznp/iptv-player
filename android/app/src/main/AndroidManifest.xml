@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Keeps Wi-Fi awake during playback (screen off in picture-in-picture). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Phones and tablets only: no TV launcher entry, touch screen required. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="true" />

@@ -71,9 +71,10 @@ fun GuideScreen(state: AppState, categoryId: String, title: String, onBack: () -
     val density = LocalDensity.current
     var sheet by remember { mutableStateOf<ChannelInfo?>(null) }
 
-    // Open scrolled to "now".
+    // Open on the half hour before "now", so the first time label starts at the edge.
     LaunchedEffect(Unit) {
-        val px = with(density) { (DpPerMinute * ((nowSeconds() - start) / 60f - 30f)).toPx() }
+        val slot = maxOf(start, (nowSeconds() - 1800) / 1800 * 1800)
+        val px = with(density) { (DpPerMinute * ((slot - start) / 60f)).toPx() }
         hScroll.scrollTo(px.toInt().coerceAtLeast(0))
     }
     // Programs for the rows on screen.
@@ -107,16 +108,27 @@ fun GuideScreen(state: AppState, categoryId: String, title: String, onBack: () -
         val indexes = remember(list) { list.map { it.index } }
         val totalWidth = DpPerMinute * ((end - start) / 60f)
         Column(Modifier.fillMaxSize().padding(padding)) {
-            // Time ruler.
+            // Time ruler. A label whose half hour began off screen slides
+            // along the left edge (read while placing: no recomposition on scroll).
             Row(Modifier.height(28.dp)) {
                 Box(Modifier.width(NameWidth))
                 Box(Modifier.horizontalScroll(hScroll).width(totalWidth).fillMaxHeight()) {
+                    val slotPx = with(density) { (DpPerMinute * 30f).roundToPx() }
+                    val labelPx = with(density) { 64.dp.roundToPx() }
                     var t = start
                     while (t < end) {
+                        val xPx = with(density) { (DpPerMinute * ((t - start) / 60f)).roundToPx() }
                         Text(
                             formatTime(t),
                             style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.offset(x = DpPerMinute * ((t - start) / 60f)).padding(start = 4.dp),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .offset {
+                                    val sticky = hScroll.value.coerceIn(xPx, maxOf(xPx, xPx + slotPx - labelPx))
+                                    IntOffset(sticky, 0)
+                                }
+                                .padding(start = 4.dp),
                         )
                         t += 1800
                     }

@@ -10,6 +10,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.andeznp.iptvplayer.core.SourceForm
 import io.github.andeznp.iptvplayer.core.SourceFormKind
 import kotlinx.coroutines.runBlocking
+import android.view.WindowManager
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +45,11 @@ class PlayerSmokeTest {
                     compose.onAllNodesWithText("No connection", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onRoot().captureRoboImage("build/screenshots/9-player-reconnecting.png")
+            // The screen must not go to sleep while a channel is playing or reconnecting.
+            it.onActivity { a ->
+                val flags = a.window.attributes.flags
+                assertTrue(flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0)
+            }
         }
     }
 }
