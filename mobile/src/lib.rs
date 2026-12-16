@@ -90,8 +90,9 @@ pub enum SourceFormKind {
         /// Tried in order until one works.
         servers: Vec<String>,
         username: String,
-        /// Empty when editing means "keep the saved password". Never filled
-        /// in by [`IptvCore::source_form`].
+        /// Empty when editing means "keep the saved password".
+        /// [`IptvCore::source_form`] returns the saved one (from the secret
+        /// store) so the owner can check what they typed.
         password: String,
         /// Ask for HLS (.m3u8) streams instead of MPEG-TS.
         hls: bool,
@@ -339,7 +340,8 @@ impl IptvCore {
             .or_else(|| s.sources.first().map(|x| x.id.clone()))
     }
 
-    /// The saved source for the edit screen. The password is never returned.
+    /// The saved source for the edit screen, including the saved password and
+    /// links (read from the secret store; never written to a file or log).
     pub fn source_form(&self, id: String) -> Option<SourceForm> {
         let cfg = lock(&self.settings).sources.iter().find(|s| s.id == id).cloned()?;
         let secrets = self.read_secrets(&id);
@@ -350,7 +352,7 @@ impl IptvCore {
                 SourceKind::Xtream { servers, username, format, .. } => SourceFormKind::Xtream {
                     servers,
                     username,
-                    password: String::new(),
+                    password: secrets.password,
                     hls: format == StreamFormat::Hls,
                 },
                 SourceKind::M3u { .. } => {

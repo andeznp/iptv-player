@@ -82,6 +82,7 @@ fun SourceFormScreen(state: AppState, sourceId: String?, onDone: () -> Unit) {
                     xtream = true
                     servers = k.servers.joinToString("\n")
                     username = k.username
+                    password = k.password
                     hls = k.hls
                 }
                 is SourceFormKind.M3u -> {

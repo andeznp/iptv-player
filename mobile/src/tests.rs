@@ -202,11 +202,12 @@ fn xtream_password_never_in_file_and_kept_on_edit() {
     assert!(!file.contains("hunter2"), "{file}");
     assert!(file.contains("http://panel.example:8080"), "{file}");
 
-    // The form never returns the password; saving it empty keeps the old one.
+    // The form shows the saved password; saving it empty keeps the old one.
     let mut form = core.source_form(id.clone()).unwrap();
     match &mut form.kind {
         SourceFormKind::Xtream { password, username, hls, .. } => {
-            assert_eq!(password, "");
+            assert_eq!(password, "hunter2");
+            password.clear();
             assert_eq!(username, "user");
             *hls = true;
         }

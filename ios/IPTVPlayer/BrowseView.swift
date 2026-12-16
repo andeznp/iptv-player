@@ -53,7 +53,7 @@ struct RootView: View {
         if let id = model.playlist.info?.sourceId, let s = model.sources.first(where: { $0.id == id }) {
             return s.name
         }
-        if case .loading(let name) = model.playlist, !name.isEmpty { return name }
+        if case .loading(_, let name) = model.playlist, !name.isEmpty { return name }
         return "IPTV Player"
     }
 
@@ -61,6 +61,7 @@ struct RootView: View {
         switch model.playlist {
         case .loaded(let info): return info.sourceId
         case .failed(let id, _, _): return id
+        case .loading(let id, _): return id
         default: return nil
         }
     }
@@ -73,8 +74,18 @@ struct RootView: View {
             } else {
                 ProgressView()
             }
-        case .loading:
-            ProgressView("Loading channels…")
+        case .loading(let sourceId, _):
+            VStack(spacing: 16) {
+                ProgressView("Loading channels…")
+                Text("Big playlists can take a minute. If it never finishes, check the server address and login.")
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                // Saving the form starts a new load; this one is then ignored.
+                Button("Edit playlist") { editing = EditTarget(sourceId: sourceId) }
+                    .buttonStyle(.bordered)
+            }
+            .padding(24)
         case .failed(let sourceId, let message, let login):
             VStack(spacing: 12) {
                 Text(login ? "The server refused the login." : "Could not load the playlist.")

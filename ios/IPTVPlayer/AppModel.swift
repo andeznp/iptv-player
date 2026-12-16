@@ -4,7 +4,7 @@ import SwiftUI
 
 enum PlaylistState {
     case none
-    case loading(sourceName: String)
+    case loading(sourceId: String, sourceName: String)
     case loaded(PlaylistInfo)
     case failed(sourceId: String, message: String, login: Bool)
 
@@ -115,7 +115,7 @@ final class AppModel {
         guideGeneration += 1
         let generation = loadGeneration
         guide = .none
-        playlist = .loading(sourceName: name)
+        playlist = .loading(sourceId: sourceId, sourceName: name)
         let core = self.core
         Task {
             do {
