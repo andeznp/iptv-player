@@ -20,8 +20,10 @@ struct GuideView: View {
     /// The grid starts on the half hour before "now minus an hour".
     @State private var start: Int64 = (nowSeconds() - hoursBack * 3600) / 1800 * 1800
     @State private var channels: [ChannelInfo]?
-    @State private var programs: [UInt32: [Program]] = [:]
+    /// Programs per channel, with the guide load they came from.
+    @State private var programs: [UInt32: (stamp: Int, list: [Program])] = [:]
     @State private var schedule: ChannelInfo?
+    @State private var pending: UInt32?
 
     private var end: Int64 { start + (hoursBack + hoursAhead) * 3600 }
 
@@ -44,12 +46,13 @@ struct GuideView: View {
             let id = category.id
             channels = await io { core.channels(categoryId: id) }
         }
-        // A newly loaded guide replaces what the rows showed.
-        .onChange(of: model.guideStamp) { programs = [:] }
-        .sheet(item: $schedule) { ch in
+        .sheet(item: $schedule, onDismiss: {
+            if let p = pending { model.play(p, list: (channels ?? []).map(\.index)) }
+            pending = nil
+        }) { ch in
             ScheduleSheet(channel: ch, onPlay: {
+                pending = ch.index
                 schedule = nil
-                model.play(ch.index, list: (channels ?? []).map(\.index))
             })
         }
     }
@@ -72,7 +75,8 @@ struct GuideView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(list) { ch in
                             row(ch, width: width, indexes: indexes)
-                                .task(id: model.guideStamp) { await loadPrograms(ch.index) }
+                                // Again when a newly loaded guide replaces the old one.
+                                .task(id: model.guideStamp) { await loadPrograms(ch.index, stamp: model.guideStamp) }
                         }
                     }
                 }
@@ -126,7 +130,7 @@ struct GuideView: View {
             .zIndex(1)
 
             ZStack(alignment: .topLeading) {
-                ForEach(Array((programs[ch.index] ?? []).enumerated()), id: \.offset) { item in
+                ForEach(Array((programs[ch.index]?.list ?? []).enumerated()), id: \.offset) { item in
                     ProgramCell(program: item.element, start: start, end: end, now: model.now) { schedule = ch }
                 }
                 // "Now" line.
@@ -141,12 +145,12 @@ struct GuideView: View {
         .overlay(alignment: .bottom) { Divider() }
     }
 
-    private func loadPrograms(_ index: UInt32) async {
-        guard programs[index] == nil else { return }
+    private func loadPrograms(_ index: UInt32, stamp: Int) async {
+        guard programs[index]?.stamp != stamp else { return }
         let core = model.core
         let (from, to) = (start, end)
         let list = await io { core.programs(index: index, from: from, to: to) }
-        programs[index] = list
+        programs[index] = (stamp, list)
     }
 }
 

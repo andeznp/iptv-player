@@ -193,11 +193,13 @@ private struct CategoriesView: View {
                             Image(systemName: c.id == favoritesId ? "star.fill" : "folder")
                                 .foregroundStyle(c.id == favoritesId ? Color.yellow : Color.accentColor)
                                 .frame(width: 28)
+                                .accessibilityHidden(true)
                             Text(c.name).lineLimit(1)
                             Spacer()
                             Text("\(c.count)").foregroundStyle(.secondary)
                         }
                     }
+                    .accessibilityIdentifier("category-\(c.name)")
                 }
             } footer: {
                 if let status { Text("\(info.channelCount) channels. \(status)") }
@@ -303,6 +305,9 @@ struct ChannelsList: View {
     @Environment(AppModel.self) private var model
     let channels: [ChannelInfo]
     @State private var schedule: ChannelInfo?
+    /// "Watch" in the schedule: opened once the sheet is gone (two
+    /// presentations at once can be dropped).
+    @State private var pending: UInt32?
 
     var body: some View {
         let indexes = channels.map(\.index)
@@ -310,10 +315,13 @@ struct ChannelsList: View {
             ChannelRow(channel: ch, onPlay: { model.play(ch.index, list: indexes) }, onSchedule: { schedule = ch })
         }
         .listStyle(.plain)
-        .sheet(item: $schedule) { ch in
+        .sheet(item: $schedule, onDismiss: {
+            if let p = pending { model.play(p, list: indexes) }
+            pending = nil
+        }) { ch in
             ScheduleSheet(channel: ch, onPlay: {
+                pending = ch.index
                 schedule = nil
-                model.play(ch.index, list: indexes)
             })
         }
     }

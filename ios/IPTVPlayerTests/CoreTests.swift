@@ -40,7 +40,7 @@ final class CoreTests: XCTestCase {
 
         let secrets = KeychainSecrets(service: "io.github.andeznp.iptvplayer.tests")
         let core = IptvCore(dataDir: data.path, cacheDir: dir.appendingPathComponent("cache").path, secrets: secrets)
-        let id = try core.saveSource(form: SourceForm(id: nil, name: "Test", kind: .m3u(location: file.path, epgUrl: nil)))
+        let id = try core.saveSource(form: SourceForm(id: nil, name: "Test", kind: .m3u(location: "playlists/test.m3u", epgUrl: nil)))
         defer { try? core.removeSource(id: id) }
         XCTAssertEqual(core.activeSource(), id)
 

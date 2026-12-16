@@ -88,7 +88,7 @@ final class WalkthroughTests: XCTestCase {
         shot(app, "03-categories")
 
         // A category with now/next from the guide.
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sport")).firstMatch.tap()
+        field(app, "category-Sport").tap()
         XCTAssertTrue(find(app, "Football Live").waitForExistence(timeout: 10))
         app.buttons["Add to favorites"].firstMatch.tap()
         shot(app, "04-channels")
@@ -101,7 +101,7 @@ final class WalkthroughTests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // Favorites has the starred channel.
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Favorites")).firstMatch.tap()
+        field(app, "category-Favorites").tap()
         XCTAssertTrue(app.buttons["channel-Test Sport"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
 

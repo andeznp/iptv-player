@@ -15,7 +15,7 @@ export IPHONEOS_DEPLOYMENT_TARGET=17.0
 cd "$root"
 targets=(aarch64-apple-ios aarch64-apple-ios-sim)
 for t in "${targets[@]}"; do
-    cargo build -p iptv-mobile --lib --target "$t" "${flag[@]}" --locked
+    cargo build -p iptv-mobile --lib --target "$t" ${flag[@]+"${flag[@]}"} --locked
 done
 
 # Bindings come from a host build (the generator reads its metadata).

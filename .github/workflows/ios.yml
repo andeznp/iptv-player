@@ -72,16 +72,22 @@ jobs:
               fi
               ;;
             *)
-              tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+              skip() { echo "$1"; out build false; exit 0; }
+              tag=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null) || skip "No release yet."
               if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx 'IPTVPlayer-ios.ipa'; then
-                echo "$tag already has the iPhone app."
-                out build false
-              else
-                echo "Building the iPhone app for $tag."
-                out build true; out tag "$tag"
-                out sha "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)"
-                out number "${tag##*.}"
+                skip "$tag already has the iPhone app."
               fi
+              sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+              if ! gh api "repos/$GITHUB_REPOSITORY/contents/ios/project.yml?ref=$sha" --silent 2>/dev/null; then
+                skip "$tag is from before the iPhone app."
+              fi
+              # A real failure (not a missing Mac) isn't retried every 4 hours.
+              if [ "$EVENT" = schedule ] && gh run list -R "$GITHUB_REPOSITORY" --workflow ios.yml --commit "$sha" \
+                   --json conclusion --jq '.[].conclusion' | grep -qx failure; then
+                skip "The iPhone build already failed for $tag; waiting for the next release."
+              fi
+              echo "Building the iPhone app for $tag."
+              out build true; out tag "$tag"; out sha "$sha"; out number "${tag##*.}"
               ;;
           esac
 

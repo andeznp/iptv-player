@@ -35,7 +35,8 @@ final class PlayerController {
     @ObservationIgnored let videoContainer = VideoContainerView()
     @ObservationIgnored private weak var phoneHost: UIView?
     @ObservationIgnored private var bridge: VLCBridge!
-    @ObservationIgnored private var pip: (any VLCPictureInPictureWindowControlling)?
+    /// Weak, as in VLC's example: a new one comes with every new video output.
+    @ObservationIgnored private weak var pip: (any VLCPictureInPictureWindowControlling)?
     @ObservationIgnored private let displayKey = UUID()
 
     @ObservationIgnored private var attempts = 0
@@ -82,6 +83,8 @@ final class PlayerController {
         videoContainer.frame = target.bounds
         videoContainer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         target.addSubview(videoContainer)
+        // The TV went away while the app was in the background: nobody sees it now.
+        if !visible && !onTV && !pipActive { goneToBackground() }
         updateIdleTimer()
     }
 
@@ -103,6 +106,11 @@ final class PlayerController {
         let core = model.core
         openTask = Task {
             let (info, stream) = await io { (core.channel(index: idx), core.stream(index: idx)) }
+            // VLC stops in the background: let the old connection close first
+            // (up to 2 s), or a one-connection account may refuse the new one.
+            for _ in 0..<40 where ![.stopped, .nothingSpecial, .error].contains(player.state) {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
             guard !Task.isCancelled, !closed else { return }
             channel = info
             guard let stream, let url = URL(string: stream.url), let media = VLCMedia(url: url) else {
@@ -254,8 +262,12 @@ final class PlayerController {
         } else {
             visible = false
             // Out of sight: close the connection so other devices can use the
-            // account, unless the video is still on screen somewhere.
-            if !pipActive && !onTV { goneToBackground() }
+            // account, unless the video is still on screen somewhere. (Picture-
+            // in-picture may report that it started a moment after this.)
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                if !visible && !pipActive && !onTV { goneToBackground() }
+            }
         }
         updateIdleTimer()
     }
@@ -285,6 +297,8 @@ final class PlayerController {
         timeoutTask?.cancel()
         if pipActive { pip?.stopPictureInPicture() }
         stopPlayer()
+        player.delegate = nil
+        player.drawable = nil
         ExternalDisplay.shared.onChange[displayKey] = nil
         videoContainer.removeFromSuperview()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -295,9 +309,9 @@ final class PlayerController {
 /// another thread.
 final class VideoContainerView: UIView {
     private let lock = NSLock()
-    private var cachedBounds = CGRect.zero
+    nonisolated(unsafe) private var cachedBounds = CGRect.zero
 
-    var safeBounds: CGRect {
+    nonisolated var safeBounds: CGRect {
         lock.lock()
         defer { lock.unlock() }
         return cachedBounds
@@ -318,7 +332,8 @@ final class VLCBridge: NSObject, VLCMediaPlayerDelegate, VLCDrawable, VLCPicture
     VLCPictureInPictureMediaControlling
 {
     private weak var controller: PlayerController?
-    private let player: VLCMediaPlayer
+    // Weak: the player holds this object strongly as its drawable.
+    private weak var player: VLCMediaPlayer?
     private let container: VideoContainerView
 
     init(controller: PlayerController, player: VLCMediaPlayer, container: VideoContainerView) {
@@ -343,7 +358,10 @@ final class VLCBridge: NSObject, VLCMediaPlayerDelegate, VLCDrawable, VLCPicture
 
     // VLCDrawable
 
-    func addSubview(_ view: UIView) {
+    // VLCDrawable.h has no nullability marks, so its types import as optionals.
+
+    func addSubview(_ view: UIView?) {
+        guard let view else { return }
         let add = { [container] in
             view.frame = container.bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -362,8 +380,9 @@ final class VLCBridge: NSObject, VLCMediaPlayerDelegate, VLCDrawable, VLCPicture
         self
     }
 
-    func pictureInPictureReady() -> ((any VLCPictureInPictureWindowControlling) -> Void) {
+    func pictureInPictureReady() -> ((any VLCPictureInPictureWindowControlling)?) -> Void {
         { [weak self] pip in
+            guard let pip else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.controller?.pictureInPictureReady(pip) }
             }
@@ -372,17 +391,17 @@ final class VLCBridge: NSObject, VLCMediaPlayerDelegate, VLCDrawable, VLCPicture
 
     // VLCPictureInPictureMediaControlling (live TV: no seeking)
 
-    func play() { player.play() }
+    func play() { player?.play() }
 
-    func pause() { player.pause() }
+    func pause() { player?.pause() }
 
     func seek(by offset: Int64, completion: @escaping () -> Void) { completion() }
 
     func mediaLength() -> Int64 { 0 }
 
-    func mediaTime() -> Int64 { player.time.value?.int64Value ?? 0 }
+    func mediaTime() -> Int64 { player?.time.value?.int64Value ?? 0 }
 
     func isMediaSeekable() -> Bool { false }
 
-    func isMediaPlaying() -> Bool { player.isPlaying }
+    func isMediaPlaying() -> Bool { player?.isPlaying ?? false }
 }

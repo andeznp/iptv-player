@@ -70,6 +70,12 @@ final class AppModel {
             .appendingPathComponent("IPTVPlayer", isDirectory: true)
         try? fm.createDirectory(at: support, withIntermediateDirectories: true)
         try? fm.createDirectory(at: caches, withIntermediateDirectories: true)
+        // Kept out of iCloud and computer backups: imported playlist files
+        // carry the login in their links.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var folder = support
+        try? folder.setResourceValues(values)
         let core = IptvCore(dataDir: support.path, cacheDir: caches.path, secrets: KeychainSecrets())
         return AppModel(core: core, dataDir: support)
     }
@@ -159,11 +165,11 @@ final class AppModel {
 
     func removeSource(_ id: String) async {
         let core = self.core
-        let playlists = playlistsDir.path
+        let data = dataDir
         let failure: String? = await io {
             // A playlist file copied into app storage goes with it.
-            if case .m3u(let location, _)? = core.sourceForm(id: id)?.kind, location.hasPrefix(playlists) {
-                try? FileManager.default.removeItem(atPath: location)
+            if case .m3u(let location, _)? = core.sourceForm(id: id)?.kind, location.hasPrefix("playlists/") {
+                try? FileManager.default.removeItem(at: data.appendingPathComponent(location))
             }
             do { try core.removeSource(id: id); return nil } catch { return error.userMessage }
         }
@@ -199,16 +205,18 @@ final class AppModel {
 
     var playlistsDir: URL { dataDir.appendingPathComponent("playlists", isDirectory: true) }
 
-    /// Copies a picked playlist file into app storage (the core reads plain files).
+    /// Copies a picked playlist file into app storage (the core reads plain
+    /// files) and returns its path inside the data folder, which survives
+    /// iOS moving the app's folder when it's updated.
     func importPlaylistFile(_ url: URL) async throws -> String {
         let dir = playlistsDir
         return try await ioThrowing {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let dest = dir.appendingPathComponent(UUID().uuidString + ".m3u")
-            try FileManager.default.copyItem(at: url, to: dest)
-            return dest.path
+            let name = UUID().uuidString + ".m3u"
+            try FileManager.default.copyItem(at: url, to: dir.appendingPathComponent(name))
+            return "playlists/" + name
         }
     }
 
