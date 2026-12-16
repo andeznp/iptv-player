@@ -99,7 +99,7 @@ jobs:
     env:
       NUMBER: ${{ needs.plan.outputs.number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
       - uses: dtolnay/rust-toolchain@stable
@@ -163,12 +163,12 @@ jobs:
           ls -la ../IPTVPlayer-ios.ipa
           unzip -l ../IPTVPlayer-ios.ipa | grep -E 'Info.plist$|VLCKit|IPTVPlayer$' | head
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ios
           path: IPTVPlayer-ios.ipa
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-screenshots-and-logs
