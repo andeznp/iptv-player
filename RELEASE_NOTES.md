@@ -37,7 +37,7 @@ A simple player for your IPTV subscription: Xtream Codes logins and M3U playlist
 4. With a free Apple ID the app must be re-signed every **7 days**: AltStore does this by itself over Wi-Fi while AltServer runs on your Mac; with Sideloadly install it again. Your playlists and favourites are kept.
 5. Updating: install the newer `.ipa` the same way.
 
-On iPhone: swipe up/down on the video (or use the arrows) to change channel, tap the video for the controls, press and hold a channel for its schedule, and use the picture-in-picture button to keep watching in a small window. For a TV, start **Screen Mirroring** to your Apple TV or AirPlay TV from Control Center: the TV shows the channel full screen while the phone shows the controls. The AirPlay button in the player sends the sound to AirPlay speakers. The password is kept in the iPhone's Keychain.
+On iPhone: swipe up/down on the video (or use the arrows) to change channel, tap the video for the controls, press and hold a channel for its schedule, and use the picture-in-picture button to keep watching in a small window. For a TV, tap the **AirPlay** button in the player and pick your Apple TV or AirPlay TV: the TV plays the channel itself and the phone becomes the remote (channels without an HLS link only send the sound; use **Screen Mirroring** from Control Center for those). The password is kept in the iPhone's Keychain.
 
 On Android: swipe up/down on the video (or use the arrows) to change channel, tap the video for the controls, long-press a channel for its schedule, and press Home while watching for picture-in-picture. The password is encrypted with the phone's Android Keystore.
 

@@ -317,13 +317,18 @@ impl XtreamClient {
 
     /// Live stream URL on the currently working server.
     pub fn stream_url(&self, stream_id: u64) -> String {
+        self.stream_url_as(stream_id, self.format)
+    }
+
+    /// Live stream URL in a given container (HLS for Apple's player and AirPlay).
+    pub fn stream_url_as(&self, stream_id: u64, format: StreamFormat) -> String {
         format!(
             "{}/live/{}/{}/{}.{}",
             self.active_server(),
             enc_path(&self.creds.username),
             enc_path(self.creds.password.expose()),
             stream_id,
-            self.format.ext()
+            format.ext()
         )
     }
 

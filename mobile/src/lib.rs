@@ -597,6 +597,15 @@ impl IptvCore {
         Some(StreamInfo { index, channel_name: ch.name.clone(), url, user_agent, referrer, headers })
     }
 
+    /// HLS link for channel `index`, for Apple's player while AirPlay sends
+    /// the video to a TV (the TV opens the link itself). None when the
+    /// channel has no HLS form; the app then plays it the usual way.
+    pub fn airplay_url(&self, index: u32) -> Option<String> {
+        let l = self.current()?;
+        let ch = l.src.playlist.channels.get(index as usize)?;
+        l.src.hls_url(&ch.stream)
+    }
+
     /// Switch to the next Xtream server after playback failed. Returns false
     /// when there is no other server to try.
     pub fn next_server(&self) -> bool {

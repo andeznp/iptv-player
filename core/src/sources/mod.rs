@@ -76,6 +76,34 @@ impl LoadedSource {
             StreamRef::Xtream { stream_id } => self.xtream.as_ref().map(|x| x.stream_url(*stream_id)),
         }
     }
+
+    /// An HLS (.m3u8) URL for the stream, or None when there is no HLS form.
+    /// Apple's player only plays HLS, and AirPlay hands the URL to the TV.
+    pub fn hls_url(&self, stream: &StreamRef) -> Option<String> {
+        match stream {
+            StreamRef::Xtream { stream_id } => {
+                self.xtream.as_ref().map(|x| x.stream_url_as(*stream_id, StreamFormat::Hls))
+            }
+            StreamRef::Url(u) => hls_form(u),
+        }
+    }
+}
+
+/// The HLS form of a playlist link: as is when it already is HLS, or an
+/// Xtream-style `.../live/u/p/123.ts` link switched to `.m3u8`.
+fn hls_form(url: &str) -> Option<String> {
+    let (path, query) = match url.find(['?', '#']) {
+        Some(i) => url.split_at(i),
+        None => (url, ""),
+    };
+    let lower = path.to_ascii_lowercase();
+    if lower.ends_with(".m3u8") {
+        Some(url.to_string())
+    } else if lower.ends_with(".ts") && lower.contains("/live/") {
+        Some(format!("{}.m3u8{query}", &path[..path.len() - 3]))
+    } else {
+        None
+    }
 }
 
 /// Load a source's live channels. Runs blocking network I/O.
@@ -150,4 +178,18 @@ pub fn read_location(http: &Http, location: &str) -> Result<String> {
     };
     let bytes = std::fs::read(&path).map_err(|source| Error::File { path: path.display().to_string(), source })?;
     Ok(decode_text(&bytes))
+}
+
+#[cfg(test)]
+mod hls_tests {
+    use super::hls_form;
+
+    #[test]
+    fn hls_form_of_playlist_links() {
+        assert_eq!(hls_form("http://h/live/u/p/7.ts").as_deref(), Some("http://h/live/u/p/7.m3u8"));
+        assert_eq!(hls_form("http://h/live/u/p/7.TS?x=1").as_deref(), Some("http://h/live/u/p/7.m3u8?x=1"));
+        assert_eq!(hls_form("https://cdn/a/index.m3u8?t=1").as_deref(), Some("https://cdn/a/index.m3u8?t=1"));
+        assert_eq!(hls_form("http://h/u/p/7"), None);
+        assert_eq!(hls_form("http://h/movie/u/p/7.mp4"), None);
+    }
 }

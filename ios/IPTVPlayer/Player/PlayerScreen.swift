@@ -257,8 +257,8 @@ private struct VideoHost: UIViewRepresentable {
     }
 }
 
-/// The system AirPlay button: sends the sound to an AirPlay speaker or TV.
-/// (The picture goes to a TV through screen mirroring; see ExternalDisplay.)
+/// The system AirPlay button. Picking a TV switches the player to Apple's
+/// player, which sends the picture too (see PlayerController).
 private struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
