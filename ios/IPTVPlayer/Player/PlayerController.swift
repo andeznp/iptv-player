@@ -1,3 +1,4 @@
+import AVFoundation
 import Observation
 import UIKit
 import VLCKit
@@ -11,6 +12,10 @@ struct AudioTrackItem: Identifiable, Sendable {
 /// Live TV playback with VLCKit. Only one stream is ever open (many accounts
 /// allow one connection), and it is closed when the player can't be seen or
 /// heard (unless it's in picture-in-picture or on a TV).
+///
+/// While AirPlay is chosen, channels play with Apple's player instead (HLS
+/// link from the core): only it can send the picture over AirPlay, where the
+/// TV opens the stream itself. VLC can only send the sound.
 @MainActor
 @Observable
 final class PlayerController {
@@ -22,8 +27,10 @@ final class PlayerController {
     private(set) var failed: String?
     private(set) var pipActive = false
     private(set) var pipPossible = false
-    /// The video shows on a TV (AirPlay screen mirroring or a cable).
+    /// The video shows on a TV (AirPlay, screen mirroring or a cable).
     private(set) var onTV = false
+    /// Apple's player is sending the video over AirPlay.
+    private(set) var airPlayVideo = false
     var fill = false {
         didSet {
             let p = player, mode: VLCMediaPlayer.VideoFitMode = fill ? .larger : .smaller
@@ -44,6 +51,12 @@ final class PlayerController {
     /// Weak, as in VLC's example: a new one comes with every new video output.
     @ObservationIgnored private weak var pip: (any VLCPictureInPictureWindowControlling)?
     @ObservationIgnored private let displayKey = UUID()
+
+    /// Apple's player, used while AirPlay is the audio route.
+    @ObservationIgnored private var airPlayer: AVPlayer?
+    @ObservationIgnored private var airObservers: [NSKeyValueObservation] = []
+    @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    @ObservationIgnored private var airPlayRoute = PlayerController.isAirPlayRoute()
 
     @ObservationIgnored private var attempts = 0
     @ObservationIgnored private var openTask: Task<Void, Never>?
@@ -66,7 +79,81 @@ final class PlayerController {
         player.drawable = bridge
         player.videoFitMode = .smaller
         ExternalDisplay.shared.onChange[displayKey] = { [weak self] in self?.placeVideo() }
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.routeChanged() }
+        }
         play(request.index)
+    }
+
+    // MARK: AirPlay
+
+    private static func isAirPlayRoute() -> Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay }
+    }
+
+    /// AirPlay was picked or dropped: reopen the channel with the right player.
+    private func routeChanged() {
+        let now = Self.isAirPlayRoute()
+        guard now != airPlayRoute, !closed else { return }
+        airPlayRoute = now
+        // Picked while VLC plays, or dropped while Apple's player sends to the TV.
+        if let index, failed == nil, !stoppedInBackground, now != (airPlayer != nil) { play(index) }
+    }
+
+    /// Play `url` with Apple's player, which sends the video over AirPlay.
+    private func startAirPlay(_ url: URL, userAgent: String) {
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent]])
+        let item = AVPlayerItem(asset: asset)
+        let p = AVPlayer(playerItem: item)
+        p.allowsExternalPlayback = true
+        p.usesExternalPlaybackWhileExternalScreenIsActive = true
+        p.automaticallyWaitsToMinimizeStalling = true
+        airPlayer = p
+        airPlayVideo = true
+        placeVideo()
+        sawOpening = true
+        sawPlaying = false
+        wantPlaying = true
+        airObservers = [
+            item.observe(\.status) { [weak self] item, _ in
+                let failedNow = item.status == .failed
+                Task { @MainActor in
+                    guard let self, failedNow, self.airPlayer === p, self.wantPlaying else { return }
+                    self.reconnect(self.sawPlaying
+                        ? "The stream stopped."
+                        : "Your TV couldn't play this channel over AirPlay. The server may have refused it, or it is offline.")
+                }
+            },
+            p.observe(\.timeControlStatus) { [weak self] p, _ in
+                let playing = p.timeControlStatus == .playing
+                let waiting = p.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                Task { @MainActor in
+                    guard let self, self.airPlayer === p, self.wantPlaying else { return }
+                    if playing {
+                        self.sawPlaying = true
+                        self.timeoutTask?.cancel()
+                        self.status = nil
+                        self.attempts = 0
+                    } else if waiting, self.sawPlaying {
+                        self.status = "Buffering…"
+                    }
+                }
+            },
+        ]
+        p.play()
+    }
+
+    private func stopAirPlay() {
+        airObservers = []
+        airPlayer?.pause()
+        airPlayer?.replaceCurrentItem(with: nil)
+        airPlayer = nil
+        if airPlayVideo {
+            airPlayVideo = false
+            placeVideo()
+        }
     }
 
     // MARK: Video placement
@@ -79,7 +166,7 @@ final class PlayerController {
 
     private func placeVideo() {
         let tv = ExternalDisplay.shared.host
-        onTV = tv != nil
+        onTV = tv != nil || airPlayVideo
         if onTV, pipActive { pip?.stopPictureInPicture() }
         guard let target = tv ?? phoneHost, videoContainer.superview !== target else {
             updateIdleTimer()
@@ -111,7 +198,9 @@ final class PlayerController {
         updateIdleTimer()
         let core = model.core
         openTask = Task {
-            let (info, stream) = await io { (core.channel(index: idx), core.stream(index: idx)) }
+            let (info, stream, airURL) = await io {
+                (core.channel(index: idx), core.stream(index: idx), core.airplayUrl(index: idx))
+            }
             // VLC stops in the background: let the old connection close first
             // (up to 2 s), or a one-connection account may refuse the new one.
             for _ in 0..<40 where ![.stopped, .nothingSpecial, .error].contains(player.state) {
@@ -123,6 +212,11 @@ final class PlayerController {
                 status = nil
                 failed = "This channel has no stream address."
                 updateIdleTimer()
+                return
+            }
+            if airPlayRoute, let airURL, let url = URL(string: airURL) {
+                startAirPlay(url, userAgent: stream.userAgent)
+                startTimeout()
                 return
             }
             media.addOption(":http-user-agent=\(stream.userAgent)")
@@ -138,11 +232,15 @@ final class PlayerController {
                 p.media = media
                 p.play()
             }
-            timeoutTask = Task {
-                try? await Task.sleep(for: .seconds(25))
-                guard !Task.isCancelled, wantPlaying, !sawPlaying else { return }
-                reconnect("The channel didn't start.")
-            }
+            startTimeout()
+        }
+    }
+
+    private func startTimeout() {
+        timeoutTask = Task {
+            try? await Task.sleep(for: .seconds(25))
+            guard !Task.isCancelled, wantPlaying, !sawPlaying else { return }
+            reconnect("The channel didn't start.")
         }
     }
 
@@ -159,6 +257,7 @@ final class PlayerController {
 
     private func stopPlayer() {
         wantPlaying = false
+        stopAirPlay()
         let p = player
         vlc.async { if p.media != nil { p.stop() } }
     }
@@ -193,7 +292,7 @@ final class PlayerController {
 
     func stateChanged(_ state: VLCMediaPlayerState) {
         pip?.invalidatePlaybackState()
-        guard wantPlaying else { return }
+        guard wantPlaying, airPlayer == nil else { return }
         switch state {
         case .opening:
             sawOpening = true
@@ -216,7 +315,7 @@ final class PlayerController {
     }
 
     func bufferingChanged(_ progress: Float) {
-        guard wantPlaying, sawPlaying, failed == nil else { return }
+        guard wantPlaying, airPlayer == nil, sawPlaying, failed == nil else { return }
         status = progress < 1 ? "Buffering…" : nil
     }
 
@@ -316,6 +415,8 @@ final class PlayerController {
         timeoutTask?.cancel()
         if pipActive { pip?.stopPictureInPicture() }
         wantPlaying = false
+        stopAirPlay()
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
         let p = player
         vlc.async {
             if p.media != nil { p.stop() }
