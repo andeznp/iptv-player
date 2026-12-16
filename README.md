@@ -62,7 +62,7 @@ Every update must be signed with the same key, or Android refuses to install it 
 ## Build the iPhone app
 Needs a Mac with Xcode 16+, Rust with the iOS targets, and XcodeGen:
 ```
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 brew install xcodegen
 ios/build-rust.sh            # Rust core for iPhone + Swift bindings (IptvMobileFFI.xcframework)
 cd ios && xcodegen && open IPTVPlayer.xcodeproj

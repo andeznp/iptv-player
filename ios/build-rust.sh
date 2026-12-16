@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the shared Rust core for iPhone (and the simulator), packs it as
 # IptvMobileFFI.xcframework and generates its Swift bindings. Runs on a Mac.
-#   rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+#   rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 # Usage: build-rust.sh [release|debug]   (default: release)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -13,7 +13,8 @@ flag=()
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
 
 cd "$root"
-targets=(aarch64-apple-ios aarch64-apple-ios-sim)
+# Phone, and the simulator on Apple Silicon and Intel Macs.
+targets=(aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios)
 for t in "${targets[@]}"; do
     cargo build -p iptv-mobile --lib --target "$t" ${flag[@]+"${flag[@]}"} --locked
 done
@@ -36,10 +37,18 @@ mkdir -p "$headers"
 cp "$gen/iptv_mobileFFI.h" "$headers/"
 cp "$gen/iptv_mobileFFI.modulemap" "$headers/module.modulemap"
 
+# One simulator library for both kinds of Mac.
+sim="$here/build/sim"
+mkdir -p "$sim"
+lipo -create \
+    "$root/target/aarch64-apple-ios-sim/$profile/libiptv_mobile.a" \
+    "$root/target/x86_64-apple-ios/$profile/libiptv_mobile.a" \
+    -output "$sim/libiptv_mobile.a"
+
 out="$here/build/IptvMobileFFI.xcframework"
 rm -rf "$out"
 xcodebuild -create-xcframework \
     -library "$root/target/aarch64-apple-ios/$profile/libiptv_mobile.a" -headers "$headers" \
-    -library "$root/target/aarch64-apple-ios-sim/$profile/libiptv_mobile.a" -headers "$headers" \
+    -library "$sim/libiptv_mobile.a" -headers "$headers" \
     -output "$out"
 echo "Built $out"

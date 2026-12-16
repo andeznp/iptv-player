@@ -94,7 +94,9 @@ jobs:
   ios:
     needs: plan
     if: needs.plan.outputs.build == 'true'
-    runs-on: macos-15
+    # Intel Mac: GitHub's Apple Silicon Macs are often all busy (the job is
+    # dropped after waiting), Intel ones less so. The app built is the same.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       NUMBER: ${{ needs.plan.outputs.number }}
@@ -104,7 +106,7 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
       - uses: Swatinem/rust-cache@v2
 
       - name: Install XcodeGen
