@@ -17,7 +17,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
@@ -41,7 +41,7 @@ jobs:
           Copy-Item packaging/LICENSE.txt "$out/LICENSE.txt"
           Compress-Archive -Path $out -DestinationPath IPTVPlayer-portable.zip -Force
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: IPTVPlayer-portable.zip
@@ -50,7 +50,7 @@ jobs:
       # wait for GitHub to find a Mac machine (the Mac jobs add theirs later).
       - name: Publish release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: Build ${{ github.run_number }}
@@ -74,16 +74,18 @@ jobs:
     env:
       NDK_VERSION: 28.2.13676358
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic   # open-source cache, free for private repos
 
       - name: Install the NDK and cargo-ndk
         run: |
@@ -108,7 +110,7 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-screenshots
@@ -131,14 +133,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk ../IPTVPlayer-android.apk
           rm -f "$RUNNER_TEMP/release.jks"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: IPTVPlayer-android.apk
 
       - name: Add to the release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: Build ${{ github.run_number }}

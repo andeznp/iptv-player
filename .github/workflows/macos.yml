@@ -73,7 +73,7 @@ jobs:
     continue-on-error: true
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
       - uses: dtolnay/rust-toolchain@stable
@@ -113,14 +113,14 @@ jobs:
           print("bundled libmpv OK, api", hex(mpv.mpv_client_api_version()))
           PY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
 
       - name: Add to the release
         if: needs.plan.outputs.tag != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.plan.outputs.tag }}
           name: ${{ inputs.release_name }}
