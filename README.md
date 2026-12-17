@@ -72,6 +72,7 @@ To work on the app in Xcode you need Rust with the iOS targets and XcodeGen:
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 brew install xcodegen
 ios/build-rust.sh            # Rust core for iPhone + Swift bindings (IptvMobileFFI.xcframework)
+ios/fetch-vlckit.sh          # VLCKit video player (~830 MB, downloaded once with curl)
 cd ios && xcodegen && open IPTVPlayer.xcodeproj
 ```
 In Xcode, pick your Apple ID as the team to run it on your own iPhone (free accounts:
