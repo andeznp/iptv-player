@@ -33,8 +33,11 @@ done
 # workflow). Needs the GitHub command-line tool, signed in.
 if { [ ! -f "$zip" ] || [ "$(checksum "$zip")" != "$sha" ]; } && command -v gh > /dev/null; then
     echo "Downloading VLCKit from your GitHub release (about 830 MB)"
-    rm -f "$zip"
-    if (cd "$here/build" && gh release download vlckit-4.0-20261209-2142 -p "$(basename "$zip")" --clobber); then
+    # curl with the gh login, for a progress bar (gh release download shows none).
+    asset=$(cd "$here" && gh api "repos/{owner}/{repo}/releases/tags/vlckit-4.0-20261209-2142" \
+        --jq ".assets[] | select(.name == \"$(basename "$zip")\") | .url" 2>/dev/null || true)
+    if [ -n "$asset" ] && curl -fL --retry 5 -C - -# -o "$zip" \
+            -H "Authorization: Bearer $(gh auth token)" -H "Accept: application/octet-stream" "$asset"; then
         [ "$(checksum "$zip")" = "$sha" ] || { echo "The GitHub copy didn't match the checksum; trying VideoLAN."; rm -f "$zip"; }
     else
         echo "No copy on GitHub; downloading from VideoLAN instead."
