@@ -24,12 +24,19 @@ if ! xcodebuild -version > /dev/null 2>&1; then
 fi
 # rustup's Rust, which can add the iPhone targets (a Rust from conda or
 # Homebrew can't, so rustup's goes first on PATH).
-[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+# ~/.cargo/env doesn't move ~/.cargo/bin ahead of conda's or Homebrew's Rust
+# when it is already on PATH, so put it first ourselves.
+export PATH="$HOME/.cargo/bin:$PATH"
+unset RUSTC  # set by some conda environments; would bypass rustup
 if ! command -v rustup > /dev/null; then
     say "Installing Rust"
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
     # shellcheck disable=SC1091
     . "$HOME/.cargo/env"
+fi
+if [ "$(command -v cargo)" != "$HOME/.cargo/bin/cargo" ]; then
+    echo "Another Rust is ahead of rustup's on PATH ($(command -v cargo)). Run 'conda deactivate' and try again."
+    exit 1
 fi
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 if ! command -v xcodegen > /dev/null; then
