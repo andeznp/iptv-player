@@ -58,6 +58,9 @@ fi
 say "Building the Rust core for iPhone"
 "$here/build-rust.sh" release
 
+say "Downloading the video player (VLCKit, about 830 MB the first time)"
+"$here/fetch-vlckit.sh"
+
 say "Making the Xcode project"
 (cd "$here" && xcodegen)
 
@@ -79,7 +82,7 @@ fi
 
 cd "$here"
 mkdir -p build
-say "Downloading the video player (VLCKit, about 300 MB the first time)"
+say "Preparing the Swift packages"
 xcodebuild -resolvePackageDependencies -project IPTVPlayer.xcodeproj -scheme IPTVPlayer \
     -derivedDataPath build/dd 2>&1 | tee build/resolve.log | grep -E --line-buffered 'Fetching|Resolv|Downloading|error' || true
 

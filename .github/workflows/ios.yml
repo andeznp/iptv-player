@@ -117,6 +117,9 @@ jobs:
       - name: Build the core for iPhone and generate its Swift bindings
         run: ios/build-rust.sh release
 
+      - name: Download the video player (VLCKit)
+        run: ios/fetch-vlckit.sh
+
       - name: Generate the Xcode project
         working-directory: ios
         run: xcodegen

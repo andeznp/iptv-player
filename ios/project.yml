@@ -9,11 +9,11 @@ options:
   createIntermediateGroups: true
 
 packages:
-  # Playback (plays MPEG-TS, AC3 audio, picture-in-picture). Pinned to a commit
-  # of VideoLAN's own Swift package, which downloads their prebuilt framework.
+  # Playback (plays MPEG-TS, AC3 audio, picture-in-picture): VideoLAN's
+  # prebuilt framework, downloaded and checked by fetch-vlckit.sh (run it
+  # before xcodegen). Xcode's own downloader times out on slow connections.
   VLCKit:
-    url: https://github.com/videolan/vlckit
-    revision: 40045c7228125e0bd2ae2b45703dcccbf28e7a05
+    path: build/vlckit-pkg
 
 settings:
   base:
