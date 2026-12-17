@@ -1,0 +1,44 @@
+name: VLCKit mirror
+
+# Keeps a copy of VideoLAN's prebuilt VLCKit (the iPhone video player) on this
+# repo's release "vlckit-4.0-20261209-2142", so ios/fetch-vlckit.sh can
+# download it from GitHub when VideoLAN's server is slow. Runs on Linux (no
+# Mac queue) and does nothing when the copy is already there.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/vlckit-mirror.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/vlckit-mirror.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: vlckit-4.0-20261209-2142
+      FILE: VLCKit-4.0-20261209-2142.zip
+      URL: https://download.videolan.org/cocoapods/unstable/VLCKit-4.0-20261209-2142.zip
+      SHA: d24dd8461168aa5a6e5f5248b0d21bd6dcf91345115c966da2edb19c8c480aa5
+    steps:
+      - name: Copy VLCKit to the release
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$FILE"; then
+            echo "The copy is already on release $TAG."
+            exit 0
+          fi
+          curl -fL --retry 10 --retry-all-errors -C - -o "$FILE" "$URL"
+          echo "$SHA  $FILE" | sha256sum -c
+          unzip -l "$FILE" | grep -m 5 'VLCKit.xcframework/' || true
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "VLCKit 4.0 (2026-12-09) copy" \
+              --notes "Unchanged copy of VideoLAN's prebuilt VLCKit ($URL, SHA-256 $SHA) used to build the iPhone app. Not an app release."
+          gh release upload "$TAG" "$FILE" -R "$GITHUB_REPOSITORY" --clobber
