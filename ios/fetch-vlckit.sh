@@ -29,8 +29,20 @@ for f in "${VLCKIT_ZIP:-}" /tmp/vlckit.zip "$HOME/Downloads/VLCKit-4.0-20261209-
     fi
 done
 
+# Fastest: the copy on this repo's GitHub release (made by the "VLCKit mirror"
+# workflow). Needs the GitHub command-line tool, signed in.
+if { [ ! -f "$zip" ] || [ "$(checksum "$zip")" != "$sha" ]; } && command -v gh > /dev/null; then
+    echo "Downloading VLCKit from your GitHub release (about 830 MB)"
+    rm -f "$zip"
+    if (cd "$here/build" && gh release download vlckit-4.0-20261209-2142 -p "$(basename "$zip")" --clobber); then
+        [ "$(checksum "$zip")" = "$sha" ] || { echo "The GitHub copy didn't match the checksum; trying VideoLAN."; rm -f "$zip"; }
+    else
+        echo "No copy on GitHub; downloading from VideoLAN instead."
+    fi
+fi
+
 if [ ! -f "$zip" ] || [ "$(checksum "$zip")" != "$sha" ]; then
-    echo "Downloading VLCKit (about 830 MB; an interrupted download resumes)"
+    echo "Downloading VLCKit from VideoLAN (about 830 MB; an interrupted download resumes)"
     for attempt in 1 2 3 4 5 6 7 8; do
         if curl -L --fail --retry 5 --retry-delay 3 --connect-timeout 30 -C - -o "$zip.part" "$url"; then
             break
